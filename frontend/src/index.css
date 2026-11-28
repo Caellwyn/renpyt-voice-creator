@@ -1,0 +1,131 @@
+:root {
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  color-scheme: light dark;
+
+  --bg: #ffffff;
+  --panel: #f6f7f9;
+  --border: #d8dce2;
+  --text: #1f2328;
+  --muted: #646c78;
+  --accent: #3559c7;
+  --accent-text: #ffffff;
+  --row-hover: #eef1f6;
+  --row-on: #dfe7fb;
+
+  /* Status colours: fill and text for each state a line can be in. */
+  --unvoiced-bg: #e9ebef;  --unvoiced-fg: #4b5360;
+  --voiced-bg: #d5f0dc;    --voiced-fg: #17602e;
+  --stale-bg: #fde8c4;     --stale-fg: #84500a;
+  --approved-bg: #d6e4fd;  --approved-fg: #1c468f;
+  --flagged-bg: #fbdcec;   --flagged-fg: #99204f;
+  --skipped-bg: transparent; --skipped-fg: #8a919c;
+  --bad-bg: #fde3e1;       --bad-fg: #a1241b;
+  --done: #2f9e52;
+  --stale: #e09a1f;
+
+  color: var(--text);
+  background-color: var(--bg);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1216;
+    --panel: #171b21;
+    --border: #2c333d;
+    --text: #e3e7ec;
+    --muted: #97a0ad;
+    --accent: #7d9bf5;
+    --accent-text: #0f1216;
+    --row-hover: #1c222b;
+    --row-on: #25304a;
+
+    --unvoiced-bg: #262c35;  --unvoiced-fg: #b3bbc7;
+    --voiced-bg: #173a24;    --voiced-fg: #8ddba3;
+    --stale-bg: #45310c;     --stale-fg: #f3c676;
+    --approved-bg: #1b2f57;  --approved-fg: #a5c0f8;
+    --flagged-bg: #4b1930;   --flagged-fg: #f6a5c8;
+    --skipped-fg: #6f7783;
+    --bad-bg: #4a1b17;       --bad-fg: #f5a59e;
+    --done: #3fb866;
+    --stale: #d9992a;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body, #root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+}
+
+button, input, select {
+  font: inherit;
+  color: inherit;
+}
+
+button, select, input {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  padding: 4px 10px;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  background: var(--row-hover);
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+button.primary:hover:not(:disabled) {
+  background: var(--accent);
+  filter: brightness(1.1);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+a {
+  color: var(--accent);
+}
+
+h1, h2, h3 {
+  margin: 0;
+  line-height: 1.25;
+}
+
+h1 { font-size: 1.35rem; }
+h2 { font-size: 1.1rem; }
+h3 { font-size: 0.95rem; }
+
+p {
+  margin: 0.4em 0;
+}
+
+.muted { color: var(--muted); }
+.small { font-size: 0.86rem; }
+.pad { padding: 16px; }
+.pre { white-space: pre-wrap; }
+.error { color: var(--bad-fg); }

@@ -1,0 +1,181 @@
+import { useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { api, voiced } from '../api'
+import type { Project, SettingsInfo } from '../api'
+import { useProjectMutation } from '../hooks'
+import { ErrorNote } from './bits'
+import { DeleteProject, SetupCheck, TextRules } from './ProjectExtras'
+
+const ENV_LABEL: Record<string, string> = {
+  qwen: 'Qwen3-TTS (voice design and generation)',
+  whisper: 'Whisper (checks that clips say the right words)',
+}
+
+function MachineSettings({ info }: { info: SettingsInfo }) {
+  const queryClient = useQueryClient()
+  const [draft, setDraft] = useState(info.settings)
+  const save = useMutation({
+    mutationFn: () => api.saveSettings(draft),
+    onSuccess: (data) => queryClient.setQueryData(['settings'], data),
+  })
+  const dirty = JSON.stringify(draft) !== JSON.stringify(info.settings)
+  const ollama = useQuery({ queryKey: ['ollama-models', info.settings.ollama.url], queryFn: api.ollamaModels })
+  const models = ollama.data?.models ?? []
+  const modelChoices = models.includes(draft.ollama.model) ? models : [draft.ollama.model, ...models]
+  return (
+    <form className="card settings" onSubmit={(e) => { e.preventDefault(); save.mutate() }}>
+      <h2>This computer</h2>
+      <p className="muted small">Shared by every project. Kept in {info.path}</p>
+
+      <h3>Engine environments</h3>
+      <p className="muted small">
+        Each engine runs in its own Python environment. Leave a box empty to use the one that
+        “uv run voicecreator setup” creates, or point it at an environment you already have.
+      </p>
+      {Object.keys(draft.envs).map((env) => (
+        <label key={env}>
+          {ENV_LABEL[env] ?? env}
+          <input value={draft.envs[env].python} spellCheck={false} placeholder={info.envs[env]?.python}
+            onChange={(e) => setDraft({ ...draft, envs: { ...draft.envs, [env]: { python: e.target.value } } })} />
+          <small className={info.envs[env]?.found ? 'good' : 'error'}>
+            {info.envs[env]?.found ? 'Found.' : `Not found at ${info.envs[env]?.python}. Run setup, or enter the path to python.exe.`}
+          </small>
+        </label>
+      ))}
+
+      <h3>Director model (Ollama)</h3>
+      <div className="row">
+        <label>Address
+          <input value={draft.ollama.url} spellCheck={false}
+            onChange={(e) => setDraft({ ...draft, ollama: { ...draft.ollama, url: e.target.value } })} />
+        </label>
+        <label>Model
+          <select value={draft.ollama.model}
+            onChange={(e) => setDraft({ ...draft, ollama: { ...draft.ollama, model: e.target.value } })}>
+            {modelChoices.map((m) => (
+              <option key={m} value={m}>{m}{models.length > 0 && !models.includes(m) ? ' (not in Ollama)' : ''}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <p className={`small ${ollama.data?.error ? 'error' : 'muted'}`}>
+        {ollama.data?.error ?? 'This model reads each scene and writes the directions. Any model you have pulled into Ollama is listed; '
+          + 'to try another, pull or create it in Ollama and it appears here. Lines already directed keep their directions until you redo them.'}
+        {' '}<button type="button" className="link" onClick={() => ollama.refetch()}>Refresh the list</button>
+      </p>
+
+      <h3>Audio</h3>
+      <div className="row">
+        <label>Loudness target (LUFS)
+          <input type="number" step={0.5} min={-30} max={-10} value={draft.audio.target_lufs}
+            onChange={(e) => setDraft({ ...draft, audio: { target_lufs: Number(e.target.value) } })} />
+          <small>Every new clip is set to this level. Existing clips keep the level they were made at.</small>
+        </label>
+        <label>Language spoken
+          <input value={draft.language} onChange={(e) => setDraft({ ...draft, language: e.target.value })} />
+        </label>
+      </div>
+
+      <h3>Speed</h3>
+      <div className="row">
+        <label>Lines voiced at once
+          <input type="number" min={1} max={8} step={1} value={draft.generation.lines_at_once}
+            onChange={(e) => setDraft({ ...draft, generation: { lines_at_once: Math.max(1, Math.min(8, Number(e.target.value) || 1)) } })} />
+          <small>
+            A voicing job hands the engine this many lines in one go. On an 8 GB GPU, 4 is about three times
+            faster than 1; more than 6 overflows the memory and is slower than 1. Set it to 1 if clips
+            made together ever sound worse than clips made alone.
+          </small>
+        </label>
+      </div>
+
+      <h3>Checks</h3>
+      <label className="check">
+        <input type="checkbox" checked={draft.qa.auto}
+          onChange={(e) => setDraft({ ...draft, qa: { ...draft.qa, auto: e.target.checked } })} />
+        Have Whisper check the clips of a voicing run by itself
+      </label>
+      <p className="muted small">
+        A model stays on the GPU until a different one is needed, and the check needs Whisper in place of the speech
+        model. So new clips wait, and one check covers them all once no voicing has been asked for for the time below.
+        A line you voice by hand from its panel is never checked automatically, since you are about to listen to it.
+        Switch this off to check only when you ask, from the Review tab. In the script, a voiced line shows ? until it
+        has been checked, ✓ once Whisper has heard the right words, and ✓✓ once you approve it.
+      </p>
+      <div className="row">
+        <label>Seconds without voicing before the check runs
+          <input type="number" min={5} step={5} value={draft.qa.quiet_seconds} disabled={!draft.qa.auto}
+            onChange={(e) => setDraft({ ...draft, qa: { ...draft.qa, quiet_seconds: Number(e.target.value) } })} />
+        </label>
+      </div>
+      <div className="row">
+        <label>Whisper model
+          <input value={draft.qa.whisper_model} spellCheck={false}
+            onChange={(e) => setDraft({ ...draft, qa: { ...draft.qa, whisper_model: e.target.value } })} />
+          <small>A faster-whisper size such as small, or a Hugging Face ID such as openai/whisper-large-v2.</small>
+        </label>
+        <label>Flag a clip when this share of its words is wrong
+          <input type="number" step={0.05} min={0.05} max={1} value={draft.qa.max_word_error_rate}
+            onChange={(e) => setDraft({ ...draft, qa: { ...draft.qa, max_word_error_rate: Number(e.target.value) } })} />
+        </label>
+      </div>
+
+      <div className="actions">
+        <button type="submit" className="primary" disabled={!dirty || save.isPending}>Save</button>
+        {dirty && <button type="button" onClick={() => setDraft(info.settings)}>Discard changes</button>}
+      </div>
+      {save.isError && <ErrorNote error={save.error} />}
+    </form>
+  )
+}
+
+function ProjectSettings({ project, info }: { project: Project; info: SettingsInfo }) {
+  const update = useProjectMutation(project.id, (engine: string) => api.updateProject(project.id, { default_engine: engine }))
+  const made = voiced(project.counts)
+  return (
+    <section className="card settings">
+      <h2>This project</h2>
+      <h3>Engine</h3>
+      {Object.entries(info.engines).map(([key, engine]) => (
+        <label key={key} className="radio">
+          <input type="radio" name="engine" checked={project.default_engine === key} disabled={update.isPending}
+            onChange={() => update.mutate(key)} />
+          <span>
+            <strong>{engine.label}</strong><br />
+            <span className="muted">{engine.summary}</span>
+          </span>
+        </label>
+      ))}
+      <p className="muted small">
+        Lines are voiced with this engine. Changing it marks clips made with the other engine as out of date
+        {made > 0 ? ` (${made.toLocaleString()} now).` : '.'} Changing back clears that again.
+      </p>
+      {update.isError && <ErrorNote error={update.error} />}
+      <h3>Folders</h3>
+      <dl className="facts">
+        <dt>Game</dt><dd>{project.game_path}</dd>
+        <dt>Project</dt><dd>{project.folder}</dd>
+      </dl>
+      <h3>Delete</h3>
+      <p className="muted small">
+        Removes this project’s folder: its clips, reference clips, voice packs and settings. The game is not touched,
+        and audio already installed into it stays until you remove it on the Install tab.
+      </p>
+      <DeleteProject project={project} />
+    </section>
+  )
+}
+
+export default function SettingsView({ project }: { project: Project }) {
+  const info = useQuery({ queryKey: ['settings'], queryFn: api.settings })
+  if (info.isError) return <div className="pad"><ErrorNote error={info.error} /></div>
+  if (!info.data) return <p className="muted pad">Loading…</p>
+  return (
+    <div className="settings-page">
+      <ProjectSettings project={project} info={info.data} />
+      <TextRules projectId={project.id} />
+      <SetupCheck />
+      <MachineSettings key={JSON.stringify(info.data.settings)} info={info.data} />
+    </div>
+  )
+}

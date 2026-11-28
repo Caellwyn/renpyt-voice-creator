@@ -1,0 +1,179 @@
+"""Which voice speaks each line, and whether its audio is still good.
+
+Two rules live here and nowhere else:
+
+* Voice rules. A rule gives a character's lines to a voice within a scope;
+  the most specific scope wins (lines, then label, then file, then global).
+* Status. Skipped, then out of date, then approved, then flagged by a check,
+  then voiced: the first that applies.
+* Out of date. A selected take is stale when any input it was made from
+  differs from the line's current inputs: the spoken text, the voice's current
+  version, the engine, and (only for engines that follow instructions) the
+  annotation.
+
+`recompute` writes the results to Line.voice_id, Line.thought and Line.status.
+"""
+import hashlib
+import json
+
+from sqlalchemy import case, update
+from sqlmodel import Session, select
+
+from .engines.registry import uses_instructions
+from .models import Annotation, Line, Project, Take, Voice, VoiceRule, VoiceVersion
+
+SCOPES = ("global", "file", "label", "lines")
+STATUSES = ("unvoiced", "voiced", "stale", "flagged", "approved", "skipped")
+
+
+def annotation_hash(emotion, pace, direction, emphasis) -> str:
+    payload = json.dumps([emotion or "", pace or "", direction or "", list(emphasis or [])],
+                         ensure_ascii=False)
+    return hashlib.sha1(payload.encode("utf-8")).hexdigest()[:12]
+
+
+def effective_spoken(line: Line) -> str:
+    return line.spoken_override or line.spoken
+
+
+def _rule_order(rule: VoiceRule):
+    """Least specific first, so that later updates overwrite earlier ones."""
+    span = 0
+    if rule.scope == "lines":
+        span = -((rule.last_line or 0) - (rule.first_line or 0))    # narrower ranges last
+    return (SCOPES.index(rule.scope) if rule.scope in SCOPES else 0, span, rule.id or 0)
+
+
+def _rule_condition(rule: VoiceRule):
+    cond = [Line.who == rule.who]
+    if rule.scope == "file":
+        cond.append(Line.file == rule.file)
+    elif rule.scope == "label":
+        cond.append(Line.label == rule.label)
+    elif rule.scope == "lines":
+        cond += [Line.file == rule.file, Line.line_no >= rule.first_line, Line.line_no <= rule.last_line]
+    return cond
+
+
+def apply_rules(session: Session):
+    session.exec(update(Line).values(voice_id=None, thought=False))
+    for rule in sorted(session.exec(select(VoiceRule)).all(), key=_rule_order):
+        session.exec(update(Line).where(*_rule_condition(rule))
+                     .values(voice_id=rule.voice_id, thought=rule.thought))
+
+
+class Inputs:
+    """The current inputs that takes are compared against."""
+
+    def __init__(self, session: Session):
+        project = session.get(Project, 1)
+        self.engine = project.default_engine if project else "qwen_clone"
+        self.voices = {v.id: v for v in session.exec(select(Voice)).all()}
+        self.versions = {v.id: v for v in session.exec(select(VoiceVersion)).all()}
+        self.current = {v.voice_id: v for v in self.versions.values() if v.is_current}
+        self._session = session
+
+    def version_label(self, version_id) -> str:
+        v = self.versions.get(version_id)
+        if v is None:
+            return "an unknown voice version"
+        return f"{self.voices[v.voice_id].name} v{v.number}"
+
+    def annotation_hash(self, line_id):
+        row = self._session.exec(select(Annotation.hash).where(
+            Annotation.line_id == line_id, Annotation.is_current == True)).first()  # noqa: E712
+        return row
+
+
+def stale_reasons(line: Line, take: Take, inputs: Inputs) -> list[dict]:
+    """Why a take no longer matches its line. Empty when it is up to date."""
+    reasons = []
+    spoken = effective_spoken(line)
+    if take.text_sent != spoken:
+        reasons.append({"kind": "text",
+                        "detail": f"The text has changed. It was recorded as “{take.text_sent}”."})
+
+    made_with = inputs.versions.get(take.voice_version_id)
+    current = inputs.current.get(line.voice_id)
+    if line.voice_id is None:
+        reasons.append({"kind": "voice", "detail": "No voice is assigned to this line now."})
+    elif made_with is None:
+        reasons.append({"kind": "voice", "detail": "The voice version this was made with isn't recorded."})
+    elif made_with.voice_id != line.voice_id:
+        reasons.append({"kind": "voice",
+                        "detail": f"Made with {inputs.version_label(made_with.id)}, but the line now "
+                                  f"belongs to {inputs.voices[line.voice_id].name}."})
+    elif current is None or current.id != made_with.id:
+        now = f"v{current.number}" if current else "not set"
+        reasons.append({"kind": "voice",
+                        "detail": f"Made with {inputs.version_label(made_with.id)}; "
+                                  f"the current version is {now}."})
+
+    if take.engine != inputs.engine:
+        reasons.append({"kind": "engine",
+                        "detail": f"Made with {take.engine}; the project now uses {inputs.engine}."})
+    elif uses_instructions(take.engine) and take.annotation_hash != inputs.annotation_hash(line.id):
+        reasons.append({"kind": "annotation", "detail": "The direction has changed since this was made."})
+    return reasons
+
+
+def take_status(line: Line, take: Take, inputs: Inputs) -> str:
+    if line.skip_reason:
+        return "skipped"
+    # A person listened and accepted it, whatever the checks said and whatever
+    # changed since: voicing picks lines by status, so an approved clip that
+    # showed as out of date would be replaced. Its panel still says what changed.
+    if take.approved:
+        return "approved"
+    if stale_reasons(line, take, inputs):
+        return "stale"
+    return "flagged" if take.qa_flags not in ("[]", "", None) else "voiced"
+
+
+def instruction_for(annotation: Annotation | None) -> str | None:
+    """The instruction an engine is given for a line, from its direction."""
+    if annotation is None or not (annotation.direction or "").strip():
+        return None
+    text = annotation.direction.strip()
+    if annotation.pace in ("slow", "fast"):
+        text += f" Speak at a {annotation.pace} pace."
+    return text
+
+
+def current_annotation(session: Session, line_id: int) -> Annotation | None:
+    return session.exec(select(Annotation).where(
+        Annotation.line_id == line_id, Annotation.is_current == True)).first()  # noqa: E712
+
+
+def recompute_lines(session: Session, line_ids: list[int]):
+    """Refresh the status of a few lines after their takes or annotations
+    changed. Voice rules are untouched, so resolved voices stay as they are. Commits."""
+    inputs = Inputs(session)
+    for line_id in line_ids:
+        line = session.get(Line, line_id)
+        if line is None:
+            continue
+        take = session.exec(select(Take).where(Take.line_id == line_id, Take.status == "selected")).first()
+        if take is not None:
+            line.status = take_status(line, take, inputs)
+        else:
+            line.status = "skipped" if line.skip_reason else "unvoiced"
+        session.add(line)
+    session.commit()
+
+
+def recompute(session: Session):
+    """Refresh every line's resolved voice and status. Commits."""
+    apply_rules(session)
+    session.exec(update(Line).values(
+        status=case((Line.skip_reason.is_not(None), "skipped"), else_="unvoiced")))
+    inputs = Inputs(session)
+    selected = session.exec(select(Take, Line).join(Line, Line.id == Take.line_id)
+                            .where(Take.status == "selected")).all()
+    by_status = {}
+    for take, line in selected:
+        by_status.setdefault(take_status(line, take, inputs), []).append(line.id)
+    for status, ids in by_status.items():
+        for start in range(0, len(ids), 500):
+            session.exec(update(Line).where(Line.id.in_(ids[start:start + 500])).values(status=status))
+    session.commit()

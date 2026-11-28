@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+backend/.venv/
+
+# Node
+node_modules/
+frontend/dist/
+
+# Generated audio and models never belong in the repo
+*.wav
+*.ogg
+*.mp3
+*.pt
+models/
+
+# Local settings
+.claude/settings.local.json
+.env
+
+# A copy of the test game kept beside the code
+lil_test_project/
+
+# Notes about one machine and one person's test games
+CLAUDE.local.md
+docs/PLAN.md
+reference/
+scratch_*
+.claude/
