@@ -8,6 +8,8 @@ Everything runs on your computer. Nothing is uploaded anywhere.
 
 <!-- A short demo clip goes here. -->
 
+*The screenshots and demo show the app voicing [Doki Doki Literature Club!](http://ddlc.moe) by Team Salvato. This project is not affiliated with Team Salvato; see [Credits](#credits).*
+
 **Status:** early. It has been used to voice parts of two games, one on Ren'Py 8.2 and one on Ren'Py 6.99, on one Windows laptop. Nobody has voiced a whole game with it yet, so expect rough edges, and please report them.
 
 ## What you need
@@ -200,6 +202,10 @@ A voicing job hands the engine four lines at a time. On an 8 GB laptop GPU that 
 - Tests: `cd backend && uv run pytest`. Set `RVC_TEST_RENPY` to the folder of a Ren'Py SDK or any Ren'Py 8 game to also run an end-to-end test: it builds a six-line game on that copy of Ren'Py, then checks installing, voice packs and game updates inside the game's own engine.
 - Projects are kept in `%USERPROFILE%\RenpyVoiceProjects`. Set `RVC_PROJECTS_DIR` to use another folder.
 - [CLAUDE.md](CLAUDE.md) has notes on the code's layout and the lessons learned building it.
+
+## Credits
+
+The screenshots and demo clip show the app at work on the opening of **Doki Doki Literature Club!**, a free game by [Team Salvato](https://teamsalvato.com). Its characters, story and dialogue belong to Team Salvato. This project is not affiliated with or endorsed by Team Salvato, and no part of their game is included in this repository. The AI voices in the demo are this project's own and are not the official cast. Play the game itself, free, at [ddlc.moe](http://ddlc.moe), preferably before watching the demo.
 
 ## License
 
