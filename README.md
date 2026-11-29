@@ -117,7 +117,7 @@ On the Script tab, choose a file or a scene in the tree on the left. Two steps s
 
 Before a job starts you're told how many lines it covers and roughly how long it will take. Jobs run one at a time in the background; follow them on the Jobs tab, where you can pause or cancel them. Clips made before you cancel are kept.
 
-When a voicing run finishes, Whisper (a speech-recognition model) listens to the new clips and flags any where it hears different words. It waits until you've stopped voicing for a while (90 seconds by default), so it doesn't interrupt you. Lines you voice one at a time aren't sent to Whisper, since you'll be listening to them yourself. To check those, or if you switch the automatic check off in Settings, press **Check … unchecked clips** in the Voice step.
+Listening is the real check. If you like, Whisper (a speech-recognition model) can also listen for clips where it hears different words: press **Check … unchecked clips** in the Voice step, or switch the automatic check on in Settings to have it run after each voicing run. It catches clips that are badly broken, such as a garbled or silent clip or a skipped line, but not poor delivery, and it misses some broken clips and flags names or stretched words that are fine. It's most useful for long runs you won't listen to straight away.
 
 ### 6. Listen and fix lines
 
@@ -145,7 +145,7 @@ With more than one line selected, the panel on the right acts on all of them:
 - **Voice them again**, **Approve**, **Unlock**, and **Reject the clips in use**.
 - **Don't voice these lines**, **Voice them after all**, and **Delete the takes not in use**.
 
-Voicing ten or more selected lines counts as a voicing run, so Whisper checks the clips afterwards. Fewer than ten are treated as retries you'll listen to yourself.
+With the automatic Whisper check switched on, voicing ten or more selected lines counts as a voicing run, so Whisper checks the clips afterwards. Fewer than ten are treated as retries you'll listen to yourself.
 
 The filters above the list (status, speaker, voice, and a text search) make selections easier. For example, choose a scene, the narration speaker and **Out of date** to see just the narration that needs redoing.
 

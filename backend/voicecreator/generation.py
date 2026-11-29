@@ -408,7 +408,7 @@ def queue_check(ctx, project_id: str, made: list[int], cfg: dict):
     voiced then waits for the speech model to load again. So the clips are
     held, the speech model stays where it is, and one check covers them all
     once no speech work has been asked for for a while."""
-    if not made or not cfg["qa"].get("auto", True) or not qa.whisper_available():
+    if not made or not cfg["qa"].get("auto", False) or not qa.whisper_available():
         return
     quiet = float(cfg["qa"].get("quiet_seconds", 90))
     with _check_lock:

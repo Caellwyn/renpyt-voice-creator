@@ -97,11 +97,13 @@ function MachineSettings({ info }: { info: SettingsInfo }) {
         Have Whisper check the clips of a voicing run by itself
       </label>
       <p className="muted small">
-        A model stays on the GPU until a different one is needed, and the check needs Whisper in place of the speech
-        model. So new clips wait, and one check covers them all once no voicing has been asked for for the time below.
-        A line you voice by hand from its panel is never checked automatically, since you are about to listen to it.
-        Switch this off to check only when you ask, from the Voice step on the Script tab. In the script, a voiced line shows ? until it
-        has been checked, ✓ once Whisper has heard the right words, and ✓✓ once you approve it.
+        Off by default. Whisper listens for the wrong words, so it can catch a clip that is badly broken (garbled,
+        silent, a line skipped), but it can't judge delivery, misses some broken clips, and flags names and stretched
+        words that are fine. Listening is the real check; this helps most with long runs you don't listen to straight
+        away. When on, new clips wait and one check covers them all once no voicing has been asked for for the time
+        below, since Whisper has to replace the speech model on the GPU. You can also check a scene when you like,
+        from the Voice step on the Script tab. A voiced line shows ? until it has been checked, ✓ once Whisper has
+        heard the right words, and ✓✓ once you approve it.
       </p>
       <div className="row">
         <label>Seconds without voicing before the check runs

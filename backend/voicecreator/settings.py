@@ -23,10 +23,13 @@ DEFAULTS = {
     # Measured on an 8 GB laptop GPU, four at once is about three times faster
     # than one at a time; eight overflows the memory and is slower than one.
     "generation": {"lines_at_once": 4},
-    # auto: have Whisper check new clips by itself. It waits until no voicing
-    # has been asked for for quiet_seconds, so the speech model stays loaded
-    # while lines are being tried one after another.
-    "qa": {"whisper_model": "small", "max_word_error_rate": 0.25, "auto": True, "quiet_seconds": 90},
+    # auto: have Whisper check new clips by itself. Off unless chosen: it only
+    # catches clips that are badly broken (garbled, silent, the wrong words),
+    # misses some of those, and flags names and stretched words that are fine,
+    # so listening is the real check. When on, it waits until no voicing has
+    # been asked for for quiet_seconds, so the speech model stays loaded while
+    # lines are tried one after another.
+    "qa": {"whisper_model": "small", "max_word_error_rate": 0.25, "auto": False, "quiet_seconds": 90},
     "language": "English",
 }
 

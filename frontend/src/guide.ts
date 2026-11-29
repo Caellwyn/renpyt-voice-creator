@@ -76,6 +76,8 @@ export const STEPS: Step[] = [
     id: 'next', tab: 'script', title: 'One scene, start to finish',
     text: () => 'That’s the whole round: voices, voicing, listening, directing, and hearing it in the game. Choose the next scene '
       + 'in the tree; the steps are the same. Selecting several lines (Shift-click, Ctrl-click) changes them all at once. '
+      + 'For long runs you won’t listen to straight away, Whisper can check clips for the wrong words (Check … unchecked '
+      + 'clips, in the Voice step); it only catches clips that are badly broken. '
       + 'The guide steps back now; Settings can bring it back.',
     done: (_f, m) => m.learned.includes('next'),
   },
