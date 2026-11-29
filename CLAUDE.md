@@ -24,7 +24,9 @@ A local web app for adding AI voice-over to Ren'Py games without editing the gam
   - The guide (`src/guide.ts`, `components/Guide.tsx`) takes a project with a first scene chosen through its steps. Each step is done when the project shows it (`GET /projects/{id}/guide`, counted in SQL) or the person says they know it; what's learned is kept per machine (`guide.py`). It outlines its target through `data-guide` attributes, and holds directing back (`useGuide(...).directions`) until its chapter, except for anyone who skipped it or has directed before.
 
 ## Commands
-- **Backend:** `cd backend && uv run voicecreator` serves http://127.0.0.1:8765. Add `--reload` while developing.
+- **Users:** `Start Voice Creator.bat` (double-click) finds or installs uv, builds the pages if a source checkout lacks them, and runs `uv run voicecreator --open`. Keep it CRLF (`.gitattributes`): cmd misreads labels in LF batch files.
+- **Backend:** `cd backend && uv run voicecreator` serves http://127.0.0.1:8765 (`RVC_PORT` changes the port; `--open` opens the browser when ready; a second start while it runs just opens it). Add `--reload` while developing.
+- **Release zip:** `python scripts/make_release.py` builds the pages and zips the tracked files plus `frontend/dist` into `release/`.
 - **Frontend in development:** `cd frontend && npm run dev` serves http://localhost:5173 and proxies `/api` to port 8765.
 - **Frontend build:** `cd frontend && npm run build` writes `frontend/dist/`, which the backend serves at `/`.
 - **Backend tests:** `cd backend && uv run pytest`. Set `RVC_TEST_RENPY` to a Ren'Py SDK or any Ren'Py 8 game folder to also run `tests/test_real_renpy.py`, which builds a six-line game on that engine and checks install, voice packs and game updates inside the game's own Ren'Py.

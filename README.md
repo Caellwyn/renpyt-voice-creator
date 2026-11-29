@@ -14,13 +14,21 @@ Everything runs on your computer. Nothing is uploaded anywhere.
 
 ## What you need
 - Windows with an NVIDIA GPU that has 8 GB of video memory or more. It has only been tested on an RTX 4070 laptop GPU. Mac and Linux aren't supported yet, and neither are AMD or Intel graphics.
-- [uv](https://docs.astral.sh/uv/) (it runs the Python side) and [Node.js](https://nodejs.org/) 20 or later.
-- [Ollama](https://ollama.com/) with a model pulled. The default is `qwen3.5:9b`; run `ollama pull qwen3.5:9b` once.
-- Several gigabytes of disk space for the speech models, plus space for your clips.
+- [Ollama](https://ollama.com/), installed and running. It runs the director; the app downloads the director's model for you.
+- About 30 GB of free disk space for the speech engines and models, plus space for your clips.
+
+That's all you install yourself. The starter fetches the rest.
 
 ## Installing
+1. Download the latest release zip from the project's Releases page on GitHub, and unzip it anywhere.
+2. Double-click **Start Voice Creator.bat**. Windows may warn that the file came from the internet; choose **More info**, then **Run anyway**.
+3. The first time, it offers to install [uv](https://docs.astral.sh/uv/), a small program that runs the app's Python side and downloads the Python it needs. It goes in your user folder and doesn't need administrator rights. Getting Python ready then takes a minute or two, and your browser opens on the app.
+4. The opening page checks your computer and lists what's missing, with a button for each: setting up the speech engines and models (about 21 GB, which takes a while; you can start a project meanwhile), and downloading the director model through Ollama.
 
-Open a terminal in this folder and run:
+Keep the starter's window open while you use the app; closing it stops the app. Double-clicking the starter while the app is running just opens it in your browser. If something else on your computer already uses port 8765, set the environment variable `RVC_PORT` to another port.
+
+### From the source code
+To run a copy of the source code rather than a release, install [uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org/) 20 or later. The starter then builds the app's pages the first time. Or, from a terminal:
 
 ```
 cd frontend
@@ -29,14 +37,14 @@ npm run build
 
 cd ../backend
 uv run voicecreator setup
-uv run voicecreator
+uv run voicecreator --open
 ```
 
-Then open http://127.0.0.1:8765 in your browser. Next time, `uv run voicecreator` in the `backend` folder is all you need.
+`setup` builds a separate Python environment for the speech engines and downloads the models. `uv run voicecreator setup --check` reports what is already in place without changing anything, and `setup --whisper` also sets up Whisper, which only checks clips. The opening page does the same checks and setup with buttons.
 
-`setup` builds a separate Python environment for each speech engine and downloads the models, which takes a while. `uv run voicecreator setup --check` reports what is already in place without changing anything.
+A graphics card with less than 8 GB of video memory still works on Windows, but slowly, as the models spill into the computer's main memory; the opening page says so first.
 
-The app's opening page checks the same things, and this computer too: its graphics card, memory and free disk space. It can run the setup for you and download the director model through Ollama, so you can also skip `setup` above and use the button there. A graphics card with less than 8 GB of video memory still works on Windows, but slowly, as the models spill into the computer's main memory; the page says so first.
+To make a release zip, run `python scripts/make_release.py`. It builds the pages and writes `release/RenpyVoiceCreator-<version>.zip`, ready to attach to a GitHub release.
 
 ## The workflow
 

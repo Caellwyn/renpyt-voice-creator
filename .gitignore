@@ -28,3 +28,6 @@ docs/PLAN.md
 reference/
 scratch_*
 .claude/
+
+# Release zips (scripts/make_release.py)
+release/
