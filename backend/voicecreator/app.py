@@ -199,6 +199,35 @@ def lines(project_id: str, flt: LineFilter = Depends(line_filter),
     return {"total": total, "offset": offset, "lines": out}
 
 
+PLAYABLE = ("voiced", "flagged", "stale", "approved")      # statuses of lines that have a clip in use
+
+
+# Registered before /lines/{line_id}, which would otherwise take "next-clip" for a line ID.
+@app.get("/api/projects/{project_id}/lines/next-clip")
+def next_clip(project_id: str, flt: LineFilter = Depends(line_filter),
+              start: int | None = None, after: int | None = None):
+    """The next line among those shown that has a clip, for playing them one
+    after another: from line `start` (itself, if it has a clip), or the first
+    after line `after`. Found by script order, so a line that drops out of the
+    filters while playing (approved, say) doesn't make the next one skip.
+    `index` is its row among the lines shown, for scrolling to it."""
+    cond = flt.conditions()
+    with open_session(project_id) as s:
+        query = select(Line).where(*cond, Line.status.in_(PLAYABLE))
+        ref_id = start if start is not None else after
+        ref = s.get(Line, ref_id) if ref_id is not None else None
+        if ref is not None:
+            query = query.where(Line.order >= ref.order if start is not None else Line.order > ref.order)
+        line = s.exec(query.order_by(Line.order).limit(1)).first()
+        if line is None:
+            return {"line": None, "index": None}
+        index = s.exec(select(func.count()).select_from(Line).where(*cond, Line.order < line.order)).one()
+        take_id = s.exec(select(Take.id).where(Take.line_id == line.id, Take.status == "selected")).first()
+    return {"line": {**line_json(line), "take_id": take_id,
+                     "audio": f"/api/projects/{project_id}/takes/{take_id}/audio" if take_id else None},
+            "index": index}
+
+
 def take_json(project_id: str, t: Take, line: Line, inputs: state.Inputs) -> dict:
     return {
         "id": t.id, "status": t.status, "approved": t.approved, "engine": t.engine,

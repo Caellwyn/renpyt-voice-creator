@@ -99,7 +99,7 @@ function MachineSettings({ info }: { info: SettingsInfo }) {
         A model stays on the GPU until a different one is needed, and the check needs Whisper in place of the speech
         model. So new clips wait, and one check covers them all once no voicing has been asked for for the time below.
         A line you voice by hand from its panel is never checked automatically, since you are about to listen to it.
-        Switch this off to check only when you ask, from the Review tab. In the script, a voiced line shows ? until it
+        Switch this off to check only when you ask, from the Voice step on the Script tab. In the script, a voiced line shows ? until it
         has been checked, ✓ once Whisper has heard the right words, and ✓✓ once you approve it.
       </p>
       <div className="row">

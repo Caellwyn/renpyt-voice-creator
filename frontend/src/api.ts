@@ -352,6 +352,13 @@ export const api = {
   project: (id: string) => request<Project>(`/projects/${enc(id)}`),
   extract: (id: string) => request<Job>(`/projects/${enc(id)}/extract`, {}),
   tree: (id: string) => request<{ files: TreeFile[] }>(`/projects/${enc(id)}/tree`),
+  /** The next line shown that has a clip: from line `start`, or after line `after`. */
+  nextClip: (id: string, filters: LineFilters, from: { start?: number; after?: number }) => {
+    const p = new URLSearchParams(linesQuery(filters, 0))
+    if (from.start !== undefined) p.set('start', String(from.start))
+    if (from.after !== undefined) p.set('after', String(from.after))
+    return request<{ line: Line | null; index: number | null }>(`/projects/${enc(id)}/lines/next-clip?${p}`)
+  },
   lines: (id: string, filters: LineFilters, page: number) =>
     request<{ total: number; offset: number; lines: Line[] }>(
       `/projects/${enc(id)}/lines?${linesQuery(filters, page)}`),
@@ -441,11 +448,9 @@ export const api = {
     request<Job>(`/projects/${enc(id)}/lab`, body),
   promoteTake: (id: string, takeId: number) =>
     request<{ ok: boolean; line_id: number }>(`/projects/${enc(id)}/takes/${takeId}/promote`, { keep_settings: true }),
-  reviewScenes: (id: string) =>
-    request<{ scenes: { label: string; file: string; counts: Counts }[]; unchecked: number; whisper: boolean }>(
-      `/projects/${enc(id)}/review/scenes`),
-  qa: (id: string, filter: { label?: string }) =>
-    request<{ clips: number; job: Job | null }>(`/projects/${enc(id)}/qa`, { filter }),
+  /** Check clips with Whisper (by default, ones not checked yet); dry_run only counts them. */
+  qa: (id: string, filter: { file?: string; label?: string }, dry_run = false) =>
+    request<{ clips: number; job: Job | null; whisper?: boolean }>(`/projects/${enc(id)}/qa`, { filter, dry_run }),
   orphans: (id: string) => request<{ orphans: Orphan[] }>(`/projects/${enc(id)}/update/orphans`),
   carryOver: (id: string, from_line_id: number, to_line_id: number) =>
     request<unknown>(`/projects/${enc(id)}/update/carry`, { from_line_id, to_line_id }),

@@ -11,7 +11,7 @@ import ProjectsPage from './pages/ProjectsPage'
 //   #/p/<id>/<tab>     another of its screens (see tabs.ts)
 //   #/p/<id>/lab/<n>   the Lab, open on line n
 // Links to screens that were merged into others still land somewhere sensible.
-const MOVED: Record<string, Tab> = { voices: 'cast' }
+const MOVED: Record<string, Tab> = { voices: 'cast', review: 'script' }
 
 function useHash(): string {
   return useSyncExternalStore(

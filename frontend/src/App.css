@@ -627,3 +627,12 @@ button.danger { color: var(--bad-fg); border-color: var(--bad-fg); }
 .roster-card.on { border-color: var(--accent); background: var(--row-on); }
 .voice-detail.embedded { flex: none; overflow: visible; margin-top: 16px; padding: 12px 0 0; border-top: 1px solid var(--border); }
 .rename { display: inline-flex; gap: 6px; align-items: center; }
+
+/* --- Script: hiding the tree, playing ---------------------------------------- */
+.tree-head { display: flex; gap: 4px; align-items: center; margin: 8px; }
+.tree-head .tree-find { margin: 0; flex: 1; min-width: 0; }
+.tree-toggle { padding: 2px 8px; flex: none; }
+.tree.collapsed { width: 40px; align-items: center; padding-top: 8px; }
+.play-all { white-space: nowrap; }
+.tbody .trow.playing { box-shadow: inset 3px 0 0 var(--accent); }
+.pad-x { padding: 0 12px; }

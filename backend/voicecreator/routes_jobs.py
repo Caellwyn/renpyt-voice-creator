@@ -440,12 +440,14 @@ def promote_take(project_id: str, take_id: int, body: PromoteBody):
 class QaBody(BaseModel):
     filter: LineFilter = LineFilter()
     recheck: bool = False
+    dry_run: bool = False           # only count the clips it would check
 
 
 @router.post("/qa")
 def start_qa(project_id: str, body: QaBody):
     """Queue a Whisper check of the chosen lines' clips (by default, ones not checked yet)."""
-    if not qa.whisper_available():
+    available = qa.whisper_available()
+    if not available and not body.dry_run:
         raise HTTPException(400, "Whisper isn't set up. Run “uv run voicecreator setup”, or set its Python in Settings.")
     with open_session(project_id) as s:
         q = select(Take.id).join(Line, Line.id == Take.line_id).where(
@@ -453,27 +455,12 @@ def start_qa(project_id: str, body: QaBody):
         if not body.recheck:
             q = q.where(Take.transcript.is_(None))
         ids = list(s.exec(q.order_by(Line.order)).all())
+    if body.dry_run:
+        return {"clips": len(ids), "job": None, "whisper": available}
     if not ids:
         return {"clips": 0, "job": None}
     return {"clips": len(ids), "job": jobs.job_json(
         jobs.enqueue(project_id, "qa", {"take_ids": ids}, f"Check {count(len(ids), 'clip')}"))}
-
-
-@router.get("/review/scenes")
-def review_scenes(project_id: str):
-    """Scenes that have audio, in script order, with how many of their lines need a look."""
-    with open_session(project_id) as s:
-        rows = s.exec(select(Line.label, Line.file, Line.status, func.count(), func.min(Line.order)).where(
-            Line.active == True, Line.status.in_(("voiced", "stale", "flagged", "approved")))  # noqa: E712
-            .group_by(Line.label, Line.file, Line.status)).all()
-        unchecked = len(qa.unchecked_take_ids(s))
-    scenes = {}
-    for label, file, status, n, first in rows:
-        sc = scenes.setdefault(label, {"label": label, "file": file, "first": first, "counts": {}})
-        sc["counts"][status] = n
-        sc["first"] = min(sc["first"], first)
-    return {"scenes": sorted(scenes.values(), key=lambda sc: sc["first"]), "unchecked": unchecked,
-            "whisper": qa.whisper_available()}
 
 
 # --- Takes -----------------------------------------------------------------------

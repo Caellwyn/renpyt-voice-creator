@@ -1,13 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { api, STATUS_LABEL, STATUS_ORDER } from '../api'
-import type { Counts, LineFilters, Status, TreeFile } from '../api'
-import { useStored } from '../hooks'
-import { ProgressBar } from './bits'
+import type { Counts, Line, LineFilters, Status, TreeFile } from '../api'
+import { useProjectMutation, useStored } from '../hooks'
+import { ErrorNote, ProgressBar } from './bits'
 import BulkPanel from './BulkPanel'
 import GenerateBar from './GenerateBar'
 import LineDetailPanel from './LineDetailPanel'
 import LineTable from './LineTable'
+import type { LineKey } from './LineTable'
 import { DirectorBrief } from './SceneTools'
 
 type Scope = { file?: string; label?: string }
@@ -16,8 +17,8 @@ function shortFile(file: string): string {
   return file.replace(/^game\//, '')
 }
 
-function Tree({ projectId, files, scope, onScope }: {
-  projectId: string; files: TreeFile[]; scope: Scope; onScope: (s: Scope) => void
+function Tree({ projectId, files, scope, onScope, onHide }: {
+  projectId: string; files: TreeFile[]; scope: Scope; onScope: (s: Scope) => void; onHide: () => void
 }) {
   const [find, setFind] = useState('')
   const [openList, setOpenList] = useStored<string[]>(`script:${projectId}:open`, [])
@@ -45,8 +46,12 @@ function Tree({ projectId, files, scope, onScope }: {
 
   return (
     <aside className="tree">
-      <input className="tree-find" type="search" placeholder="Find a file or label" value={find}
-        onChange={(e) => setFind(e.target.value)} />
+      <div className="tree-head">
+        <input className="tree-find" type="search" placeholder="Find a file or label" value={find}
+          onChange={(e) => setFind(e.target.value)} />
+        <button className="tree-toggle" onClick={onHide} title="Hide the files and scenes, for more room"
+          aria-label="Hide the files and scenes">«</button>
+      </div>
       <div className="tree-scroll">
         <button className={`tree-row ${!scope.file ? 'on' : ''}`} onClick={() => onScope({})}>
           <span className="tree-name">All files</span>
@@ -108,6 +113,7 @@ export default function ScriptBrowser({ projectId }: { projectId: string }) {
   const [briefOpen, setBriefOpen] = useStored(`${at}:brief`, false)
   const [pickedList, setPicked] = useStored<number[]>(`${at}:picked`, [])
   const picked = useMemo(() => new Set(pickedList), [pickedList])
+  const [treeShown, setTreeShown] = useStored(`${at}:tree`, true)
 
   useEffect(() => {
     const t = setTimeout(() => setQ(search.trim()), 300)
@@ -141,15 +147,97 @@ export default function ScriptBrowser({ projectId }: { projectId: string }) {
   const toggleStatus = (s: Status) =>
     setStatuses(statuses.includes(s) ? statuses.filter((x) => x !== s) : [...statuses, s])
 
+  // Playing: one line (Space), or every line shown, one after another (Play).
+  // Each start is a new turn; steps left over from an older turn are dropped.
+  const player = useRef<HTMLAudioElement>(null)
+  const turn = useRef(0)
+  const scrolls = useRef(0)
+  const [playing, setPlaying] = useState<{ id: number; all: boolean } | null>(null)
+  const [scrollTo, setScrollTo] = useState<{ index: number; n: number } | null>(null)
+
+  const stop = useCallback(() => {
+    turn.current++
+    player.current?.pause()
+    setPlaying(null)
+  }, [])
+
+  const step = useCallback(async (from: { start?: number; after?: number }, mine: number) => {
+    const r = await api.nextClip(projectId, filters, from).catch(() => null)
+    if (mine !== turn.current) return
+    const line = r?.line
+    if (!line || r?.index == null) { stop(); return }
+    if (!line.audio) { void step({ after: line.id }, mine); return }
+    setPicked([])
+    setSelected(line.id)
+    setScrollTo({ index: r.index, n: ++scrolls.current })
+    setPlaying({ id: line.id, all: true })
+    const audio = player.current
+    if (!audio) return
+    audio.src = line.audio
+    audio.onended = () => { if (mine === turn.current) void step({ after: line.id }, mine) }
+    audio.play().catch(() => { if (mine === turn.current) stop() })
+  }, [projectId, filters, stop, setPicked, setSelected])
+
+  const playAll = () => {
+    void step(selected !== null ? { start: selected } : {}, ++turn.current)
+    document.querySelector<HTMLElement>('.tbody')?.focus()      // so the keys act on what's playing
+  }
+
+  const playOne = (line: Line) => {
+    const audio = player.current
+    if (!audio || !line.audio) return
+    if (playing?.id === line.id && !audio.paused) { stop(); return }
+    const mine = ++turn.current
+    audio.src = line.audio
+    audio.onended = () => { if (mine === turn.current) setPlaying(null) }
+    setPlaying({ id: line.id, all: false })
+    audio.play().catch(() => { if (mine === turn.current) setPlaying(null) })
+  }
+
+  // Any other clip starting stops ours (main.tsx pauses it); so do new filters.
+  useEffect(() => {
+    const other = (e: Event) => { if (e.target !== player.current) { turn.current++; setPlaying(null) } }
+    document.addEventListener('play', other, true)
+    return () => document.removeEventListener('play', other, true)
+  }, [])
+  useEffect(() => { stop() }, [filterKey, stop])
+
+  const takeAction = useProjectMutation(projectId, ({ take, action }: { take: number; action: 'approve' | 'unapprove' | 'reject' }) =>
+    api.takeAction(projectId, take, action))
+  const retake = useProjectMutation(projectId, (lineId: number) =>
+    api.generate(projectId, { filter: { line_ids: [lineId] }, which: 'all', check: false }))
+  const onKey = (line: Line, key: LineKey) => {
+    if (key === 'play') playOne(line)
+    else if (key === 'approve' && line.take_id) {
+      takeAction.mutate({ take: line.take_id, action: line.status === 'approved' ? 'unapprove' : 'approve' })
+    } else if (key === 'reject' && line.take_id && line.status !== 'approved') {
+      takeAction.mutate({ take: line.take_id, action: 'reject' })
+    } else if (key === 'retake' && line.status !== 'approved' && line.status !== 'skipped') retake.mutate(line.id)
+  }
+
   return (
     <div className="browser">
-      <Tree projectId={projectId} files={files} scope={scope} onScope={(s) => { setScope(s); setSelected(null) }} />
+      <audio ref={player} hidden />
+      {treeShown
+        ? <Tree projectId={projectId} files={files} scope={scope} onScope={(s) => { setScope(s); setSelected(null) }}
+            onHide={() => setTreeShown(false)} />
+        : (
+          <aside className="tree collapsed">
+            <button className="tree-toggle" onClick={() => setTreeShown(true)} title="Show the files and scenes"
+              aria-label="Show the files and scenes">»</button>
+          </aside>
+        )}
       <section className="lines">
         <div className="filters">
           <div className="scope">
             <strong>{scope.file ? shortFile(scope.file) : 'All files'}</strong>
             {scope.label && <> › <strong>{scope.label}</strong></>}
           </div>
+          <button className="play-all" onClick={() => (playing?.all ? stop() : playAll())}
+            title={playing?.all ? 'Stop playing'
+              : 'Play the lines shown that have clips, one after another, from the selected line. Space plays or pauses one line.'}>
+            {playing?.all ? '■ Stop' : '▶ Play'}
+          </button>
           <div className="status-filters" role="group" aria-label="Filter by status">
             {STATUS_ORDER.filter((s) => (s !== 'approved' && s !== 'flagged') || counts[s]).map((s) => (
               <button key={s} className={`chip chip-${s} ${statuses.includes(s) ? 'on' : ''}`}
@@ -180,8 +268,12 @@ export default function ScriptBrowser({ projectId }: { projectId: string }) {
           <DirectorBrief key={scope.label ?? ''} projectId={projectId} label={scope.label}
             open={briefOpen} onOpen={setBriefOpen} />
         )}
+        {(takeAction.isError || retake.isError) && (
+          <div className="pad-x"><ErrorNote error={takeAction.error ?? retake.error} /></div>
+        )}
         <LineTable projectId={projectId} filters={filters} selected={selected} onSelect={setSelected}
-          picked={picked} onPick={setPicked} voiceNames={voiceNames} speakers={speakerInfo} />
+          picked={picked} onPick={setPicked} voiceNames={voiceNames} speakers={speakerInfo}
+          playing={playing?.id ?? null} scrollTo={scrollTo} onKey={onKey} onClose={() => setSelected(null)} />
       </section>
       {pickedList.length > 1 && (
         <BulkPanel projectId={projectId} ids={pickedList} voices={voices.data?.voices ?? []}

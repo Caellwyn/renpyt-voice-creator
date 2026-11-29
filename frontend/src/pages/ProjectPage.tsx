@@ -10,7 +10,6 @@ import InstallView from '../components/InstallView'
 import JobsView from '../components/JobsView'
 import SettingsView from '../components/SettingsView'
 import LabView from '../components/LabView'
-import ReviewView from '../components/ReviewView'
 import { DeleteProject, OrphansPanel } from '../components/ProjectExtras'
 import CastView from '../components/CastView'
 import ScriptBrowser from '../components/ScriptBrowser'
@@ -119,7 +118,6 @@ export default function ProjectPage({ projectId, tab, arg }: { projectId: string
           </div>
         )
         : tab === 'lab' ? <LabView project={p} lineId={arg && /^\d+$/.test(arg) ? Number(arg) : null} />
-          : tab === 'review' ? <ReviewView projectId={projectId} />
           : tab === 'install' ? <InstallView projectId={projectId} />
           : tab === 'cast' ? <CastView projectId={projectId} />
             : <ScriptBrowser projectId={projectId} />}

@@ -9,6 +9,11 @@ import { StatusChip } from './bits'
 
 const ROW_HEIGHT = 34
 
+/** What a key does to the line in the panel: play or pause it, approve or
+ *  unlock it, reject its clip, make another take. */
+export type LineKey = 'play' | 'approve' | 'reject' | 'retake'
+const KEYS: Record<string, LineKey> = { ' ': 'play', a: 'approve', x: 'reject', r: 'retake' }
+
 type Props = {
   projectId: string
   filters: LineFilters
@@ -18,11 +23,19 @@ type Props = {
   onPick: (ids: number[]) => void
   voiceNames: Record<number, string>
   speakers: Record<string, Speaker>
+  /** The line being played, to mark it. */
+  playing: number | null
+  /** A row to bring into view; `n` changes each time, so the same row can be asked for again. */
+  scrollTo: { index: number; n: number } | null
+  onKey: (line: Line, key: LineKey) => void
+  onClose: () => void
 }
 
 /** The lines matching the filters. Only the pages on screen are loaded, so a
  *  300,000-line game scrolls like a short one. */
-export default function LineTable({ projectId, filters, selected, onSelect, picked, onPick, voiceNames, speakers }: Props) {
+export default function LineTable({
+  projectId, filters, selected, onSelect, picked, onPick, voiceNames, speakers, playing, scrollTo, onKey, onClose,
+}: Props) {
   const scroller = useRef<HTMLDivElement>(null)
   const key = ['p', projectId, 'lines', filters] as const
   // Where the list was scrolled to, for these filters, the last time it was on screen.
@@ -71,6 +84,10 @@ export default function LineTable({ projectId, filters, selected, onSelect, pick
     scroller.current?.scrollTo({ top: 0 })
     remember(scrollKey, { filters: filterKey, top: 0 })
   }, [filterKey, scrollKey])
+
+  useEffect(() => {
+    if (scrollTo) virtualizer.scrollToIndex(scrollTo.index, { align: 'auto' })
+  }, [scrollTo, virtualizer])
 
   // Where a shift-click range starts: the row last clicked without shift.
   const anchor = useRef<number | null>(null)
@@ -143,9 +160,18 @@ export default function LineTable({ projectId, filters, selected, onSelect, pick
         onScroll={(e) => remember(scrollKey, { filters: filterKey, top: e.currentTarget.scrollTop })}
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown') { e.preventDefault(); move(1) }
-          if (e.key === 'ArrowUp') { e.preventDefault(); move(-1) }
-          if (e.key === 'Escape' && picked.size > 1) { e.preventDefault(); onPick(selected !== null ? [selected] : []) }
-          if (e.key === 'a' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); pickAll() }
+          else if (e.key === 'ArrowUp') { e.preventDefault(); move(-1) }
+          else if (e.key === 'Escape') {
+            e.preventDefault()
+            if (picked.size > 1) onPick(selected !== null ? [selected] : [])
+            else onClose()
+          } else if (e.key.toLowerCase() === 'a' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); pickAll() }
+          else if (!e.ctrlKey && !e.metaKey && !e.altKey && KEYS[e.key.toLowerCase()]) {
+            // Plain keys act on the line in the panel; held keys don't repeat the action.
+            e.preventDefault()
+            const line = [...rows.values()].find((l) => l.id === selected)
+            if (line && !e.repeat && picked.size <= 1) onKey(line, KEYS[e.key.toLowerCase()])
+          }
         }}>
         <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
           {items.map((item) => {
@@ -157,7 +183,7 @@ export default function LineTable({ projectId, filters, selected, onSelect, pick
             const isPicked = many ? picked.has(line.id) : line.id === selected
             return (
               <div key={item.key} role="row" style={style} aria-selected={isPicked}
-                className={`trow ${isPicked ? (many ? 'picked' : 'on') : ''} ${line.status === 'skipped' ? 'skipped' : ''}`}
+                className={`trow ${isPicked ? (many ? 'picked' : 'on') : ''} ${line.status === 'skipped' ? 'skipped' : ''} ${line.id === playing ? 'playing' : ''}`}
                 onClick={(e) => click(e, item.index, line)}>
                 <span className="pick" onClick={(e) => { e.stopPropagation(); click(e, item.index, line, true) }}>
                   <input type="checkbox" checked={isPicked} readOnly tabIndex={-1} aria-label={`Select line ${line.line_no}`} />

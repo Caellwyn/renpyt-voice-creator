@@ -317,7 +317,7 @@ def synth(ctx: jobs.Reporter):
     if p.get("check", True):
         queue_check(ctx, project_id, made, cfg)
     else:
-        ctx.log("Voiced by hand, so there is no automatic Whisper check. The Review tab can check it.")
+        ctx.log("Voiced by hand, so there is no automatic Whisper check. The Script tab's Voice step can check it.")
 
 
 SPEECH_JOBS = ("synth", "lab", "design", "audition")

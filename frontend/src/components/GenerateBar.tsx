@@ -39,6 +39,15 @@ export default function GenerateBar({ projectId, filters, scope, counts, onBrief
   })
   const directing = useActiveJob(projectId, (j) => j.type === 'annotate')
   const voicing = useActiveJob(projectId, (j) => j.type === 'synth')
+  const checking = useActiveJob(projectId, (j) => j.type === 'qa')
+  // Clips here that Whisper hasn't heard yet. The automatic check covers voicing
+  // runs; this is for clips voiced one at a time, or with the check switched off.
+  const scopeFilter = scope.label ? { label: scope.label } : scope.file ? { file: scope.file } : {}
+  const unchecked = useQuery({
+    queryKey: ['p', projectId, 'unchecked', scope],
+    queryFn: () => api.qa(projectId, scopeFilter, true),
+  })
+  const check = useProjectMutation(projectId, () => api.qa(projectId, scopeFilter))
 
   const askDirect = useMutation({
     mutationFn: (redo: boolean) => api.annotate(projectId, { ...target, redo, dry_run: true }),
@@ -52,7 +61,7 @@ export default function GenerateBar({ projectId, filters, scope, counts, onBrief
   const direct = useProjectMutation(projectId, (redo: boolean) => api.annotate(projectId, { ...target, redo }))
   const voice = useProjectMutation(projectId, ({ which, include }: VoiceAsk) =>
     api.generate(projectId, { filter, which, include_ignoring: include }))
-  const error = askDirect.error ?? askVoice.error ?? direct.error ?? voice.error
+  const error = askDirect.error ?? askVoice.error ?? direct.error ?? voice.error ?? check.error
 
   const st = status.data
   const usesDirections = st?.uses_directions ?? true
@@ -184,6 +193,13 @@ export default function GenerateBar({ projectId, filters, scope, counts, onBrief
                 title="Make new clips for every line shown, except approved ones">
                 Redo all shown…
               </button>
+              {checking ? <JobProgress job={checking} projectId={projectId} />
+                : unchecked.data?.whisper && unchecked.data.clips > 0 && (
+                  <button className="link" onClick={() => check.mutate(undefined)} disabled={check.isPending || !!voicing}
+                    title="Whisper listens to each clip and flags the ones where it hears different words">
+                    Check {unchecked.data.clips.toLocaleString()} unchecked {unchecked.data.clips === 1 ? 'clip' : 'clips'}
+                  </button>
+                )}
             </div>
           </div>
         </div>

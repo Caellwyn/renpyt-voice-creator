@@ -179,3 +179,39 @@ def test_voicing_can_include_steady_clips_on_lines_directed_since(client, game):
     assert (plan["lines"], plan["ignoring_direction"]) == (0, 1)
     plan = client.post(f"{b}/generate", json={**ask, "include_ignoring": True}).json()["plan"]
     assert (plan["lines"], plan["including_ignoring"]) == (1, True)
+
+
+def test_playing_the_lines_shown_finds_each_next_clip(client, game):
+    """Play all asks for the next line with a clip, by script order, so a line
+    that drops out of the filters while playing doesn't make it skip one."""
+    b = client.base
+    add_narration(game, [100, 101, 102, 103])
+    first, second, third, fourth = ids_of(client, label="long")
+    with db.session(game) as s:
+        for line_id in (second, fourth):
+            s.add(Take(line_id=line_id, file=f"takes/{line_id}.ogg", engine="qwen_clone",
+                       text_sent="x", status="selected"))
+        s.commit()
+        state.recompute(s)          # no voice, so the clips show as out of date; they still play
+    nxt = lambda **p: client.get(f"{b}/lines/next-clip", params={"label": "long", **p}).json()
+    got = nxt()
+    assert (got["line"]["id"], got["index"]) == (second, 1) and got["line"]["audio"].endswith("/audio")
+    assert nxt(start=second)["line"]["id"] == second           # starting on a line with a clip plays it
+    assert nxt(after=second)["line"]["id"] == fourth
+    assert nxt(after=fourth)["line"] is None
+    # Under a status filter, a line that changed status still marks the place.
+    assert nxt(after=first, status=["stale"])["line"]["id"] == second
+    assert client.get(f"{b}/lines/{first}").status_code == 200      # the per-line route still works
+
+
+def test_the_whisper_check_counts_a_scene_first(client, game):
+    b = client.base
+    add_narration(game, [100, 101])
+    first, second = ids_of(client, label="long")
+    with db.session(game) as s:
+        s.add(Take(line_id=first, file="takes/a.ogg", engine="qwen_clone", text_sent="x", status="selected"))
+        s.add(Take(line_id=second, file="takes/b.ogg", engine="qwen_clone", text_sent="x", status="selected",
+                   transcript="heard"))
+        s.commit()
+    got = client.post(f"{b}/qa", json={"filter": {"label": "long"}, "dry_run": True}).json()
+    assert got["clips"] == 1 and got["job"] is None and "whisper" in got
