@@ -28,6 +28,36 @@ export default function DesignPanel({ projectId, voice, ready, beforeRun }: {
   )
 }
 
+/** Every candidate says the same lines from one scene, in one job, so they can
+ *  be compared line by line. Each model loads once for the lot. */
+export function TryAll({ projectId, voice, preferLabel }: { projectId: string; voice: Voice; preferLabel?: string }) {
+  const [label, setLabel] = useState('')
+  const labels = useQuery({
+    queryKey: ['p', projectId, 'voice-labels', voice.id],
+    queryFn: () => api.voiceLabels(projectId, voice.id),
+  })
+  const run = useProjectMutation(projectId, (l: string) => api.auditionAll(projectId, voice.id, l))
+  const mine = useActiveJob(projectId, (j) => j.type === 'audition' && j.voice_id === voice.id)
+  const any = useActiveJob(projectId, (j) => j.type === 'audition')
+  const options = labels.data?.labels ?? []
+  const ready = voice.candidates.filter((c) => c.ref_text).length
+  if (mine) return <JobProgress job={mine} projectId={projectId} />
+  if (ready < 2 || options.length === 0) return null
+  const chosen = label || options.find((o) => o.label === preferLabel)?.label || options[0].label
+  return (
+    <span className="design">
+      <button onClick={() => run.mutate(chosen)} disabled={run.isPending || !!any}
+        title="Every candidate says the same three lines, so you can compare them">
+        Try all {ready} on 3 lines from
+      </button>
+      <select value={chosen} onChange={(e) => setLabel(e.target.value)} aria-label="Scene to take lines from">
+        {options.map((o) => <option key={o.label} value={o.label}>{o.label} ({o.lines})</option>)}
+      </select>
+      {run.isError && <ErrorNote error={run.error} />}
+    </span>
+  )
+}
+
 /** Hear a candidate say real lines from a scene of your choosing:
  *  `preferLabel` when the voice has lines there, otherwise its first scene. */
 export function Auditions({ projectId, voice, cand, preferLabel }: {

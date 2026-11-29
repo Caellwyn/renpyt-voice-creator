@@ -16,6 +16,7 @@ from .routes_cast import add_candidate
 from .models import Job, Line, Project, Take, Voice, VoiceCandidate, VoiceVersion, now
 
 DESIGN_ENGINE = "qwen_clone"        # the engine whose environment holds the design model
+XVEC_ENGINE = "qwen_customvoice_xvec"   # speaks with a speaker vector taken from the reference clip
 
 
 def _tmp(project_id: str, name: str) -> Path:
@@ -45,6 +46,7 @@ def design(ctx: jobs.Reporter):
     ctx.step(0, p["n"], _starting(DESIGN_ENGINE, "the voice design model", design_model))
     worker = _load(ctx, DESIGN_ENGINE, design_model)
     started = time.time()
+    made_ids = []
     for k in range(p["n"]):
         ctx.checkpoint()
         raw = _tmp(project_id, f"design_{ctx.job_id}_{k}.wav")
@@ -55,10 +57,25 @@ def design(ctx: jobs.Reporter):
                                  design_description=description, origin="designed",
                                  design_engine=ENGINES[DESIGN_ENGINE]["design_model"])
             s.commit()
+            made_ids.append(cand.id)
             ctx.log(f"{name}_{cand.number}: {_pace(made, clip_started)}")
         raw.unlink(missing_ok=True)
         ctx.step(k + 1, p["n"], f"Designed {k + 1} of {count(p['n'], 'candidate')} for {name}{_eta(started, k + 1, p['n'])}.")
         jobs.publish(project_id, {"refresh": True})
+    # The directable engine speaks with a vector taken from each clip by another
+    # model. Making them all now is one model swap; making each when its
+    # candidate is first tried would be two swaps per candidate.
+    if made_ids and _project_engine(project_id) == XVEC_ENGINE:
+        ctx.update("Preparing the new candidates to speak with the directable voice…")
+        for cand_id in made_ids:
+            ctx.checkpoint()
+            _ensure_candidate_xvec(worker, project_id, cand_id)
+        ctx.log(f"Speaker vectors made for {count(len(made_ids), 'candidate')}, so trying them starts straight away.")
+
+
+def _project_engine(project_id: str) -> str:
+    with db.session(project_id) as s:
+        return s.get(Project, 1).default_engine
 
 
 def _starting(engine: str, what: str, model: str | None = None) -> str:
@@ -112,39 +129,84 @@ def _ensure_xvec(ctx, worker, project_id: str, version_id: int) -> str:
         return str(folder / rel)
 
 
+def _ensure_candidate_xvec(worker, project_id: str, candidate_id: int) -> str:
+    """A candidate's speaker vector, extracted the first time."""
+    folder = db.project_dir(project_id)
+    with db.session(project_id) as s:
+        cand = s.get(VoiceCandidate, candidate_id)
+        artifacts = json.loads(cand.artifacts or "{}")
+        if artifacts.get("xvec") and (folder / artifacts["xvec"]).is_file():
+            return str(folder / artifacts["xvec"])
+        rel = Path(cand.file).with_suffix("").as_posix() + ".xvec.pt"
+        source = folder / cand.file
+    worker.call("prepare", engine=XVEC_ENGINE, ref_clip=str(source), out=str(folder / rel))
+    with db.session(project_id) as s:
+        cand = s.get(VoiceCandidate, candidate_id)
+        artifacts = json.loads(cand.artifacts or "{}")
+        artifacts["xvec"] = rel
+        cand.artifacts = json.dumps(artifacts)
+        s.add(cand)
+        s.commit()
+    return str(folder / rel)
+
+
 @jobs.handler("audition")
 def audition(ctx: jobs.Reporter):
-    """Speak a few real script lines with a candidate clip, so it can be judged in context."""
+    """Speak a few real script lines with candidate clips, so they can be judged
+    in context: one candidate, or several on the same lines. They speak with
+    the engine the project voices lines with, and each line's direction, so
+    what you hear is what voicing would give."""
     project_id, p = ctx.project_id, ctx.params
     cfg = settings.load()
     with db.session(project_id) as s:
-        cand = s.get(VoiceCandidate, p["candidate_id"])
-        if not cand.ref_text:
-            raise ValueError("Write down what the candidate clip says first.")
-        voice_args = _voice_args(project_id, f"c{cand.id}", cand.file, cand.ref_text)
-        lines = [(l.id, state.effective_spoken(l)) for l in
-                 s.exec(select(Line).where(Line.id.in_(p["line_ids"])).order_by(Line.order)).all()]
-        base = str(Path(cand.file).with_suffix(""))
-    ctx.step(0, len(lines), _starting("qwen_clone", ENGINES["qwen_clone"]["label"]))
-    worker = _load(ctx, "qwen_clone")
-    for n, (line_id, text) in enumerate(lines, 1):
+        engine = s.get(Project, 1).default_engine
+        follows = uses_instructions(engine)
+        lines = [(l.id, state.effective_spoken(l),
+                  state.instruction_for(state.current_annotation(s, l.id)) if follows else None)
+                 for l in s.exec(select(Line).where(Line.id.in_(p["line_ids"])).order_by(Line.order)).all()]
+        cands = []
+        for cand_id in p.get("candidate_ids") or [p["candidate_id"]]:
+            cand = s.get(VoiceCandidate, cand_id)
+            if cand is not None and cand.ref_text:
+                cands.append((cand.id, cand.file, cand.ref_text,
+                              f"{s.get(Voice, cand.voice_id).name}_{cand.number or cand.id}"))
+    if not cands:
+        raise ValueError("Write down what the candidate clip says first.")
+    total = len(cands) * len(lines)
+    ctx.step(0, total, _starting(engine, ENGINES[engine]["label"]))
+    worker = _load(ctx, engine)
+    vectors = {}
+    if engine == XVEC_ENGINE:
+        # Every vector first, so the models swap once rather than for each candidate.
+        for cand_id, *_ in cands:
+            ctx.checkpoint()
+            vectors[cand_id] = _ensure_candidate_xvec(worker, project_id, cand_id)
+    done = 0
+    for cand_id, file, ref_text, label in cands:
         ctx.checkpoint()
-        raw = _tmp(project_id, f"audition_{ctx.job_id}_{line_id}.wav")
-        clip_started = time.time()
-        made = worker.call("synth", engine="qwen_clone", voice=voice_args, text=text,
-                           language=cfg["language"], out=str(raw))
-        ctx.log(f"{len(text)} characters: {_pace(made, clip_started)}.{gpu.heat()}")
-        rel = f"{base}_line{line_id}.ogg"
-        info = audio.finish(raw, db.project_dir(project_id) / rel, cfg["audio"]["target_lufs"])
-        raw.unlink(missing_ok=True)
-        with db.session(project_id) as s:
-            cand = s.get(VoiceCandidate, p["candidate_id"])
-            kept = [a for a in json.loads(cand.auditions) if a["line_id"] != line_id]
-            cand.auditions = json.dumps(kept + [{"line_id": line_id, "text": text, "file": rel,
-                                                 "duration": info["duration"]}])
-            s.add(cand)
-            s.commit()
-        ctx.step(n, len(lines), f"Auditioned {n} of {len(lines)} lines.")
+        voice_args = {**_voice_args(project_id, f"c{cand_id}", file, ref_text), "xvec": vectors.get(cand_id)}
+        items = [{"voice": voice_args, "text": text, "instruction": instruction,
+                  "out": str(_tmp(project_id, f"audition_{ctx.job_id}_{cand_id}_{line_id}.wav"))}
+                 for line_id, text, instruction in lines]
+        started = time.time()
+        made = worker.call("synth_batch", engine=engine, language=cfg["language"], items=items)
+        seconds = sum(c.get("duration", 0) for c in made["clips"])
+        ctx.log(f"{label}: {count(len(items), 'line')}, {_pace({**made, 'duration': seconds}, started)}.{gpu.heat()}")
+        base = str(Path(file).with_suffix(""))
+        for (line_id, text, _), item in zip(lines, items):
+            raw = Path(item["out"])
+            rel = f"{base}_line{line_id}.ogg"
+            info = audio.finish(raw, db.project_dir(project_id) / rel, cfg["audio"]["target_lufs"])
+            raw.unlink(missing_ok=True)
+            with db.session(project_id) as s:
+                cand = s.get(VoiceCandidate, cand_id)
+                kept = [a for a in json.loads(cand.auditions) if a["line_id"] != line_id]
+                cand.auditions = json.dumps(kept + [{"line_id": line_id, "text": text, "file": rel,
+                                                     "duration": info["duration"], "engine": engine}])
+                s.add(cand)
+                s.commit()
+            done += 1
+        ctx.step(done, total, f"Tried {done} of {count(total, 'line')}.")
         jobs.publish(project_id, {"refresh": True})
 
 

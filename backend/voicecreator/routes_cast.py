@@ -4,7 +4,7 @@ import json
 import re
 import shutil
 import unicodedata
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import soundfile as sf
 from fastapi import APIRouter, HTTPException, Request
@@ -479,7 +479,8 @@ def delete_candidate(project_id: str, candidate_id: int):
     with open_session(project_id) as s:
         cand = found(s.get(VoiceCandidate, candidate_id), "candidate")
         folder = db.project_dir(project_id)
-        files = [cand.file] + [a["file"] for a in json.loads(cand.auditions)]
+        files = ([cand.file] + [a["file"] for a in json.loads(cand.auditions)]
+                 + list(json.loads(cand.artifacts or "{}").values()))
         s.delete(cand)
         s.commit()
     for f in files:
@@ -542,9 +543,16 @@ def promote_candidate(project_id: str, candidate_id: int):
         rel = f"{voice_dir(voice)}/v{number}{src.suffix}"
         (folder / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, folder / rel)
+        # The candidate's speaker vector comes along, so voicing needn't make it
+        # again. A copy, since deleting the version deletes its files.
+        artifacts = {}
+        vector = json.loads(cand.artifacts or "{}").get("xvec")
+        if vector and (folder / vector).is_file():
+            artifacts["xvec"] = str(PurePosixPath(rel).with_suffix("")) + ".xvec.pt"
+            shutil.copyfile(folder / vector, folder / artifacts["xvec"])
         version = VoiceVersion(voice_id=voice.id, number=number, ref_clip=rel, ref_text=cand.ref_text,
                                design_description=cand.design_description, design_engine=cand.design_engine,
-                               note=cand.note, candidate_id=cand.id,
+                               note=cand.note, candidate_id=cand.id, artifacts=json.dumps(artifacts),
                                candidate_label=candidate_label(voice.name, cand), created_at=now())
         s.add(version)
         s.flush()

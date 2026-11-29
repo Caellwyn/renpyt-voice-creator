@@ -66,6 +66,7 @@ Use games you made or have the right to process. Anything that generates or anno
   - **Base** clones a reference clip consistently, but ignores instructions.
   - **CustomVoice** follows instructions but has only nine built-in speakers.
   - **The speaker-vector transplant** combines Base and CustomVoice: Base extracts the speaker vector, and CustomVoice speaks with it plus an instruction (`engines/workers/qwen_worker.py`). Base vectors match CustomVoice's built-in speaker vectors at cosine 0.94–0.96, so the transplant is in-distribution.
+- **The directable engine needs a speaker vector per clip,** made by the Base model (`prepare`). Design jobs make them for their new candidates in one go when the project uses that engine (one model swap, not two per audition); auditions make any that are missing first; promoting copies the candidate's vector to the version, since deleting a version deletes its files.
 - **A clone reference's transcript must match the clip exactly,** so each voice has its own reference sentence (`ref_text`). The clone copies the clip's mood, so the sentence should be something that character would say.
 - **Ren'Py extraction:** run `<bundled python> <launcher>.py . dialogue None` from the game root. It writes `dialogue.tab` there, works from compiled `.rpyc` and `.rpa` files, and takes about a minute for a large game. Line IDs are the label plus the first 8 hex characters of an md5, with `_N` added for duplicates. A `menu name:` counts as a label.
 - **`config.auto_voice` as a function** works in Ren'Py 6.99 and 8.

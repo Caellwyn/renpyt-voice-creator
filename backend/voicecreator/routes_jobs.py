@@ -253,11 +253,27 @@ def voice_labels(project_id: str, voice_id: int):
     return {"labels": [{"label": label, "lines": n} for label, n, _ in sorted(rows, key=lambda r: r[2])]}
 
 
+def _audition_lines(s, voice_id: int, label: str, n: int) -> list[int]:
+    """Lines from one scene to try a voice's candidates on. Lines are never
+    picked from the whole game, so nothing is voiced from a scene you didn't
+    choose. They can be said as written and are nearest a sentence in length:
+    long enough to judge the voice, short enough not to wait a minute for each.
+    The voice's own lines come first, then lines of the characters it's for;
+    narration last, since a voice used for thoughts would get all of it."""
+    cast = _roster_of(s, voice_id)
+    ours = Line.voice_id == voice_id
+    first = case((ours, 0), (Line.who != "", 1), else_=2)
+    pool = s.exec(select(Line.id, Line.order).where(
+        Line.active == True, or_(ours, Line.who.in_(cast)), Line.label == label,  # noqa: E712
+        Line.skip_reason.is_(None), Line.has_variable == False)  # noqa: E712
+        .order_by(first, func.abs(func.length(Line.text) - 70)).limit(max(n, 1) * 2)).all()
+    return [i for i, _ in sorted(pool[::2] if len(pool) > n else pool, key=lambda r: r[1])][:n]
+
+
 @router.post("/candidates/{candidate_id}/audition")
 def audition(project_id: str, candidate_id: int, body: AuditionBody):
     """Speak real lines with a candidate: the given lines, or a spread of the
-    voice's lines from one scene. Lines are never picked from the whole game,
-    so nothing is voiced from a scene you didn't choose."""
+    voice's lines from one scene."""
     with open_session(project_id) as s:
         cand = found(s.get(VoiceCandidate, candidate_id), "candidate")
         if not cand.ref_text:
@@ -266,23 +282,37 @@ def audition(project_id: str, candidate_id: int, body: AuditionBody):
         if not ids:
             if not body.label:
                 raise HTTPException(400, "Choose the scene to take audition lines from.")
-            # Lines that can be said as written, nearest a sentence in length: long
-            # enough to judge the voice, short enough not to wait a minute for each.
-            # The voice's own lines first, then lines of the characters it's for;
-            # narration last, since a voice used for thoughts would get all of it.
-            cast = _roster_of(s, cand.voice_id)
-            ours = Line.voice_id == cand.voice_id
-            first = case((ours, 0), (Line.who != "", 1), else_=2)
-            pool = s.exec(select(Line.id, Line.order).where(
-                Line.active == True, or_(ours, Line.who.in_(cast)), Line.label == body.label,  # noqa: E712
-                Line.skip_reason.is_(None), Line.has_variable == False)  # noqa: E712
-                .order_by(first, func.abs(func.length(Line.text) - 70)).limit(max(body.count, 1) * 2)).all()
-            ids = [i for i, _ in sorted(pool[::2] if len(pool) > body.count else pool, key=lambda r: r[1])][:body.count]
+            ids = _audition_lines(s, cand.voice_id, body.label, body.count)
         if not ids:
             raise HTTPException(400, "This voice has no lines in that scene.")
         name = f"{s.get(Voice, cand.voice_id).name}_{cand.number or cand.id}"
     return jobs.job_json(jobs.enqueue(project_id, "audition", {"candidate_id": candidate_id, "line_ids": ids},
                                       f"Audition {name} on {count(len(ids), 'line')}"))
+
+
+class AuditionAllBody(BaseModel):
+    label: str
+    count: int = 3
+
+
+@router.post("/voices/{voice_id}/audition-all")
+def audition_all(project_id: str, voice_id: int, body: AuditionAllBody):
+    """Try every candidate of a voice on the same lines from one scene, in one
+    job: each model loads once, and the candidates can be compared line by line."""
+    with open_session(project_id) as s:
+        voice = found(s.get(Voice, voice_id), "voice")
+        cands = [c.id for c in s.exec(select(VoiceCandidate).where(
+            VoiceCandidate.voice_id == voice_id, VoiceCandidate.ref_text.is_not(None))
+            .order_by(VoiceCandidate.id)).all()]
+        if not cands:
+            raise HTTPException(400, "Write down what each candidate clip says first.")
+        ids = _audition_lines(s, voice_id, body.label, body.count)
+        if not ids:
+            raise HTTPException(400, "This voice has no lines in that scene.")
+        name = voice.name
+    return jobs.job_json(jobs.enqueue(
+        project_id, "audition", {"candidate_ids": cands, "line_ids": ids, "voice_id": voice_id},
+        f"Try {count(len(cands), 'candidate')} for {name} on {count(len(ids), 'line')}"))
 
 
 # --- Direction -------------------------------------------------------------------

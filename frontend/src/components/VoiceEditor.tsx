@@ -6,7 +6,7 @@ import type { Candidate, Voice, VoiceInput, VoiceVersion } from '../api'
 import { formatDate } from '../format'
 import { useProjectMutation } from '../hooks'
 import { ErrorNote } from './bits'
-import DesignPanel, { Auditions } from './DesignPanel'
+import DesignPanel, { Auditions, TryAll } from './DesignPanel'
 
 const FIELDS = ['description', 'ref_text', 'annotator_brief', 'notes'] as const
 type Field = typeof FIELDS[number]
@@ -285,6 +285,9 @@ export default function VoiceEditor({ projectId, voice, usedBy, preferLabel, act
           <div className="actions">
             <DesignPanel projectId={projectId} voice={voice} ready={ready} beforeRun={sheet.flush} />
             <Upload projectId={projectId} voice={voice} />
+          </div>
+          <div className="actions">
+            <TryAll projectId={projectId} voice={voice} preferLabel={preferLabel} />
           </div>
           {voice.candidates.map((c) => (
             <CandidateRow key={c.id} projectId={projectId} voice={voice} cand={c} preferLabel={preferLabel} />

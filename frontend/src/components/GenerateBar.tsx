@@ -37,6 +37,12 @@ export default function GenerateBar({ projectId, filters, scope, counts, onBrief
     queryFn: () => api.directionStatus(projectId, scope),
     enabled: !!scope.file,
   })
+  // Which engine makes new clips. Kept here, where voicing happens: switching
+  // changes only new clips, and the first one waits while the other model loads.
+  const project = useQuery({ queryKey: ['project', projectId], queryFn: () => api.project(projectId) })
+  const info = useQuery({ queryKey: ['settings'], queryFn: api.settings })
+  const setEngine = useProjectMutation(projectId, (engine: string) => api.updateProject(projectId, { default_engine: engine }))
+  const engine = project.data?.default_engine ?? ''
   const directing = useActiveJob(projectId, (j) => j.type === 'annotate')
   const voicing = useActiveJob(projectId, (j) => j.type === 'synth')
   const checking = useActiveJob(projectId, (j) => j.type === 'qa')
@@ -155,6 +161,20 @@ export default function GenerateBar({ projectId, filters, scope, counts, onBrief
 
   return (
     <div className="steps-bar">
+      {info.data && project.data && (
+        <div className="engine-pick">
+          <label className="small">
+            Voice with{' '}
+            <select value={engine} disabled={setEngine.isPending} onChange={(e) => setEngine.mutate(e.target.value)}>
+              {Object.entries(info.data.engines).map(([k, e]) => <option key={k} value={k}>{e.label}</option>)}
+            </select>
+          </label>
+          <span className="muted small">
+            {info.data.engines[engine]?.summary} Switching keeps the clips you have; the first new clip waits a few
+            seconds while the other model loads.
+          </span>
+        </div>
+      )}
       <div className="steps">
         {usesDirections && (
           <div className={`step ${directDue ? 'due' : ''}`}>
@@ -210,7 +230,7 @@ export default function GenerateBar({ projectId, filters, scope, counts, onBrief
         </p>
       )}
       {st && !usesDirections && (
-        <p className="muted small">{st.engine_label} ignores directions, so there is nothing to direct. Change the engine in Settings.</p>
+        <p className="muted small">{st.engine_label} ignores directions, so there is nothing to direct. Choose the directable voice above to direct lines.</p>
       )}
       {confirm}
       {error && <ErrorNote error={error} />}

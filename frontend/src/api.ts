@@ -439,6 +439,9 @@ export const api = {
     request<{ labels: { label: string; lines: number }[] }>(`/projects/${enc(id)}/voices/${voiceId}/labels`),
   audition: (id: string, candidateId: number, label: string, count: number) =>
     request<Job>(`/projects/${enc(id)}/candidates/${candidateId}/audition`, { label, count }),
+  /** Every candidate of a voice says the same lines from one scene, in one job. */
+  auditionAll: (id: string, voiceId: number, label: string) =>
+    request<Job>(`/projects/${enc(id)}/voices/${voiceId}/audition-all`, { label }),
   takeAction: (id: string, takeId: number, action: 'select' | 'reject' | 'approve' | 'unapprove') =>
     request<{ ok: boolean; line_id: number }>(`/projects/${enc(id)}/takes/${takeId}/${action}`, {}),
   deleteTake: (id: string, takeId: number) =>

@@ -1,10 +1,22 @@
 """What each engine can do: the facts the rest of the app reasons with, and
 which environment and worker script run it."""
 
+# In the order they are offered. The directable engine comes first: directions
+# are what make delivery fit a scene.
 ENGINES = {
+    "qwen_customvoice_xvec": {
+        "label": "Directable voice (Qwen3-TTS CustomVoice)",
+        "summary": "Speaks with the reference clip's voice and follows each line's direction. "
+                   "The voice can vary a little from line to line.",
+        "env": "qwen", "worker": "qwen_worker.py",
+        "model": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
+        "capabilities": {"clone", "instruct"},
+        "batch_chars": 640,
+    },
     "qwen_clone": {
-        "label": "Qwen3-TTS clone",
-        "summary": "Clones the reference clip. The most consistent voice; ignores directions.",
+        "label": "Steady voice (Qwen3-TTS clone)",
+        "summary": "Copies the reference clip closely, so the voice stays the same from line to line, "
+                   "but ignores directions: the delivery comes from the clip's mood.",
         "env": "qwen", "worker": "qwen_worker.py",
         "model": "Qwen/Qwen3-TTS-12Hz-1.7B-Base",
         "design_model": "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign",
@@ -12,14 +24,6 @@ ENGINES = {
         # Characters of text one call may carry on 8 GB. Cloning carries the
         # reference clip with every line, so it fills memory sooner.
         "batch_chars": 320,
-    },
-    "qwen_customvoice_xvec": {
-        "label": "Qwen3-TTS CustomVoice with the voice transplanted (experimental)",
-        "summary": "Speaks with the reference clip's voice and follows each line's direction.",
-        "env": "qwen", "worker": "qwen_worker.py",
-        "model": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
-        "capabilities": {"clone", "instruct"},
-        "batch_chars": 640,
     },
 }
 

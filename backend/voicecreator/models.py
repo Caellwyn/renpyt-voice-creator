@@ -24,7 +24,7 @@ class Project(SQLModel, table=True):
     launcher: Optional[str] = None          # relative to game_path
     python_path: Optional[str] = None       # relative to game_path
     extracted_at: Optional[datetime] = None
-    default_engine: str = "qwen_clone"
+    default_engine: str = "qwen_customvoice_xvec"
     installed_at: Optional[datetime] = None
     experiment_imported_at: Optional[datetime] = None
     story_brief: Optional[str] = None       # what the director model is told about the whole story
@@ -118,6 +118,7 @@ class VoiceCandidate(SQLModel, table=True):
     origin: str = "designed"                # designed | uploaded | imported
     note: Optional[str] = None
     auditions: str = "[]"                   # JSON: real script lines spoken with this clip
+    artifacts: str = "{}"                   # JSON: its speaker vector, once made, for the directable engine
     created_at: datetime = Field(default_factory=now)
 
 

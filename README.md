@@ -85,7 +85,7 @@ Each voice has a **character sheet**, which saves as you type:
 Then make candidates:
 1. Press **Design candidates** to have the voice-design model make a few clips from the description. Each attempt comes out different, so make four or more.
 2. Or press **Add my own clip…** to use a recording you have, such as an actor's audition or your own voice. About 5–15 seconds of clean speech works best. Type exactly what it says into **What the clip says, word for word**. If the transcript doesn't match the audio, the copies come out garbled.
-3. Under each candidate, **Try on 3 lines from** a scene to hear it say real dialogue. A clip can sound fine on its own and wrong in the story.
+3. Under each candidate, **Try on 3 lines from** a scene to hear it say real dialogue. A clip can sound fine on its own and wrong in the story. **Try all … on 3 lines from** has every candidate say the same lines, so you can compare them.
 4. Press **Use as the voice…** on the one you like. It becomes version 1 of the voice.
 
 <!-- Screenshot to retake: a voice's character sheet beside its clip and designed candidates. -->
@@ -178,9 +178,11 @@ Run **Extract again** after editing the script. Lines you didn't touch keep thei
 
 ## Engines
 
-The engine is chosen per project in Settings. Switching doesn't redo anything: a clip keeps whichever engine made it, so some lines can come from one engine and some from the other.
-- **Qwen3-TTS clone:** copies the reference clip. It gives the most consistent voice but ignores directions; the delivery comes from the reference clip's mood.
-- **Qwen3-TTS CustomVoice with the voice transplanted (experimental):** speaks with the reference clip's voice and follows each line's direction.
+Each project voices lines with one of two engines; new projects use the directable one. Choose it on the Script tab, above the Voice step, or in Settings. Switching doesn't redo anything: a clip keeps whichever engine made it, so some lines can come from one engine and some from the other.
+- **Directable voice (Qwen3-TTS CustomVoice):** speaks with the reference clip's voice and follows each line's direction. The voice can vary a little from line to line.
+- **Steady voice (Qwen3-TTS clone):** copies the reference clip closely, so the voice stays the same from line to line, but ignores directions; the delivery comes from the reference clip's mood. Worth trying for a neutral narrator, or for a line whose voice drifts.
+
+Candidates are tried on lines with the project's engine and each line's direction, so what you hear is what voicing gives. The directable engine speaks with a "speaker vector" that another model takes from the reference clip; designing candidates makes these for them straight away, so trying them doesn't wait.
 
 Only one model fits on an 8 GB GPU at a time, so the app takes turns: it unloads the director before voicing and the speech model before directing. A model stays loaded until a different one is needed, so voicing one line after another doesn't wait for it to load each time.
 
