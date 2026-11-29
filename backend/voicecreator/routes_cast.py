@@ -3,6 +3,7 @@ import io
 import json
 import re
 import shutil
+import unicodedata
 from pathlib import Path
 
 import soundfile as sf
@@ -21,7 +22,19 @@ ACTIVE = Line.active == True  # noqa: E712
 
 
 def voice_slug(name: str) -> str:
-    return re.sub(r"[^A-Za-z0-9_-]+", "_", name.strip()).strip("_").lower() or "voice"
+    """A voice's name: letters of any alphabet, digits, _ and -."""
+    return re.sub(r"[^\w-]+", "_", name.strip()).strip("_").lower() or "voice"
+
+
+def folder_for(voice_id: int, name: str) -> str:
+    """A new voice's folder: its ID keeps it unique, and only plain ASCII goes
+    into the path, so no name can clash with another or with Windows."""
+    plain = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
+    return f"voices/{voice_id}-{re.sub(r'[^a-z0-9]+', '-', plain.lower()).strip('-') or 'voice'}"
+
+
+def voice_dir(voice: Voice) -> str:
+    return voice.folder or f"voices/{voice.name}"
 
 
 # --- Cast -------------------------------------------------------------------
@@ -287,6 +300,8 @@ def new_voice(s: Session, name: str | None, **fields) -> Voice:
     voice = Voice(name=name, **fields)
     s.add(voice)
     s.flush()
+    voice.folder = folder_for(voice.id, name)
+    s.add(voice)
     return voice
 
 
@@ -399,7 +414,7 @@ def delete_voice(project_id: str, voice_id: int):
         s.delete(voice)
         s.commit()
         state.recompute(s)
-    shutil.rmtree(db.project_dir(project_id) / "voices" / voice.name, ignore_errors=True)
+    shutil.rmtree(db.project_dir(project_id) / voice_dir(voice), ignore_errors=True)
     return {"ok": True}
 
 
@@ -413,7 +428,7 @@ def add_candidate(s: Session, project_id: str, voice: Voice, source: Path | byte
     s.add(voice)
     s.add(cand)
     s.flush()
-    rel = f"voices/{voice.name}/candidates/c{cand.id}{suffix}"
+    rel = f"{voice_dir(voice)}/candidates/c{cand.id}{suffix}"
     dest = db.project_dir(project_id) / rel
     dest.parent.mkdir(parents=True, exist_ok=True)
     if isinstance(source, bytes):
@@ -524,7 +539,7 @@ def promote_candidate(project_id: str, candidate_id: int):
         number = (s.exec(select(func.max(VoiceVersion.number)).where(
             VoiceVersion.voice_id == voice.id)).one() or 0) + 1
         src = folder / cand.file
-        rel = f"voices/{voice.name}/v{number}{src.suffix}"
+        rel = f"{voice_dir(voice)}/v{number}{src.suffix}"
         (folder / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, folder / rel)
         version = VoiceVersion(voice_id=voice.id, number=number, ref_clip=rel, ref_text=cand.ref_text,

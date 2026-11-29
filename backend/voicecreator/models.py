@@ -83,6 +83,9 @@ class Voice(SQLModel, table=True):
     notes: Optional[str] = None
     ref_text: Optional[str] = None          # the sentence new candidates are designed to say
     candidates_made: int = 0                # how many candidates it has ever had; numbers them
+    # Where its clips go, relative to the project folder. Fixed when the voice is
+    # made, so renaming it never moves its files or lands on another voice's.
+    folder: Optional[str] = None
 
 
 class VoiceVersion(SQLModel, table=True):

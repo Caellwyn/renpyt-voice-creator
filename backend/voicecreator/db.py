@@ -74,6 +74,7 @@ def engine_for(project_id: str, create: bool = False):
     _settle_approved(engine)
     _refresh_statuses(engine)
     _fill_rosters(engine)
+    _pin_voice_folders(engine)
     _engines[project_id] = engine
     return engine
 
@@ -125,6 +126,13 @@ def _fill_rosters(engine):
     from . import roster
     with engine.begin() as conn:
         roster.fill(conn)
+
+
+def _pin_voice_folders(engine):
+    """Voices made before folders were stored keep the folder named after
+    them, so that renaming one later doesn't move where its new clips go."""
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE voice SET folder = 'voices/' || name WHERE folder IS NULL"))
 
 
 @contextmanager

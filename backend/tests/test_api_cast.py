@@ -66,3 +66,49 @@ def test_candidates_and_versions(client):
 
     assert client.delete(f"{b}/voices/{voice['id']}").status_code == 200
     assert client.get(f"{b}/voices").json()["voices"] == []
+
+
+def test_renaming_a_voice_never_moves_or_overwrites_clips(client, game):
+    """Folders were named after voices, so a new voice given a renamed voice's
+    old name wrote its reference clip over the other's."""
+    from voicecreator import db
+    b = client.base
+    folder = db.project_dir(game)
+
+    def make_voice(name, seconds):
+        v = client.post(f"{b}/voices", json={"name": name}).json()
+        cand = client.post(f"{b}/voices/{v['id']}/candidates/upload", params={"ref_text": "Hi."},
+                           content=wav_bytes(seconds)).json()
+        client.post(f"{b}/candidates/{cand['id']}/promote")
+        return v
+
+    first = make_voice("Zoë", 2.0)
+    assert first["name"] == "zoë"                                    # names keep their letters
+    assert client.patch(f"{b}/voices/{first['id']}", json={"name": "zoë adult"}).json()["name"] == "zoë_adult"
+    second = make_voice("Zoë", 3.0)
+
+    clips = {}
+    for v in client.get(f"{b}/voices").json()["voices"]:
+        version = v["versions"][0]
+        clips[v["name"]] = client.get(version["audio"]).content
+    assert set(clips) == {"zoë", "zoë_adult"} and clips["zoë"] != clips["zoë_adult"]
+    paths = [p.relative_to(folder).as_posix() for p in (folder / "voices").rglob("*.wav")]
+    assert all(p.isascii() for p in paths) and len({p.split("/")[1] for p in paths}) == 2
+
+    # Deleting one voice leaves the other's files alone.
+    assert client.delete(f"{b}/voices/{second['id']}").status_code == 200
+    (left,) = client.get(f"{b}/voices").json()["voices"]
+    assert client.get(left["versions"][0]["audio"]).content == clips["zoë_adult"]
+
+
+def test_voices_from_before_folders_keep_theirs(game):
+    from voicecreator import db
+    from voicecreator.models import Voice
+    with db.session(game) as s:
+        v = Voice(name="old")
+        s.add(v)
+        s.commit()
+        assert v.folder is None
+    db.forget(game)
+    with db.session(game) as s:
+        assert s.get(Voice, v.id).folder == "voices/old"
