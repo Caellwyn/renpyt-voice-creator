@@ -290,28 +290,45 @@ def audition(project_id: str, candidate_id: int, body: AuditionBody):
 class AnnotateBody(BaseModel):
     label: str | None = None
     file: str | None = None
+    line_ids: list[int] | None = None   # direct these lines, each read with its whole scene
     redo: bool = False
     dry_run: bool = False
 
 
+MOST_DIRECTED = 5000
+
+
 @router.post("/annotate")
 def start_annotate(project_id: str, body: AnnotateBody):
-    """Queue a job that directs one scene, or every scene in a file."""
-    if not body.label and not body.file:
-        raise HTTPException(400, "Choose a scene or a file to direct.")
+    """Queue a job that directs one scene, every scene in a file, or chosen lines."""
+    if not body.label and not body.file and not body.line_ids:
+        raise HTTPException(400, "Choose a scene, a file or some lines to direct.")
+    if body.line_ids and len(body.line_ids) > MOST_DIRECTED:
+        raise HTTPException(400, f"Direct at most {MOST_DIRECTED:,} lines at a time.")
+    chosen = None
     with open_session(project_id) as s:
-        if body.label:
+        if body.line_ids:
+            # The chosen lines, scene by scene in script order.
+            chosen = {}
+            for label, line_id in s.exec(select(Line.label, Line.id).where(
+                    Line.id.in_(body.line_ids), Line.active == True).order_by(Line.order)).all():  # noqa: E712
+                chosen.setdefault(label, []).append(line_id)
+            labels = list(chosen)
+        elif body.label:
             labels = [body.label]
         else:
             rows = s.exec(select(Line.label, func.min(Line.order)).where(
                 Line.active == True, Line.file == body.file).group_by(Line.label)).all()  # noqa: E712
             labels = [label for label, _ in sorted(rows, key=lambda r: r[1])]
-        plan = annotate.plan(s, labels, body.redo)
+        plan = annotate.plan(s, labels, body.redo, chosen)
     summary = {"scenes": sum(1 for sc in plan if sc["to_direct"]), "lines": sum(sc["to_direct"] for sc in plan),
-               "model": settings.load()["ollama"]["model"]}
+               "kept": sum(sc.get("kept", 0) for sc in plan), "model": settings.load()["ollama"]["model"]}
     if body.dry_run or summary["lines"] == 0:
         return {"plan": summary, "job": None}
-    where = body.label or body.file.removeprefix("game/")
+    if chosen is not None:
+        where = plan[0]["label"] if summary["scenes"] == 1 else count(summary["scenes"], "scene")
+    else:
+        where = body.label or (body.file or "").removeprefix("game/")
     job = jobs.enqueue(project_id, "annotate", {"plan": plan, "redo": body.redo},
                        f"Direct {count(summary['lines'], 'line')} in {where}")
     return {"plan": summary, "job": jobs.job_json(job)}

@@ -175,15 +175,30 @@ def script_text(lines: list[Line], numbered: dict[int, int], cast: Cast) -> str:
     return "\n".join(out)
 
 
-def plan(s: Session, labels: list[str], redo: bool) -> list[dict]:
-    """For each scene, how many lines would be directed."""
+def to_direct(lines: list[Line], current: dict, redo: bool, chosen: set[int] | None) -> list[Line]:
+    """The lines a pass directs. A whole scene: those with no direction yet, or
+    with the model's when redoing. Chosen lines: each of them, since choosing
+    them asks for new directions. A person's direction is never replaced."""
+    if chosen is not None:
+        return [l for l in lines if l.id in chosen and (l.id not in current or current[l.id].source != HUMAN)]
+    return [l for l in lines if l.id not in current or (redo and current[l.id].source != HUMAN)]
+
+
+def plan(s: Session, labels: list[str], redo: bool, chosen: dict[str, list[int]] | None = None) -> list[dict]:
+    """For each scene, how many lines would be directed. With `chosen`, only
+    those lines of each scene, and how many of them a person directed (kept)."""
     out = []
     for label in labels:
         lines = [l for l in scene_lines(s, label) if not l.skip_reason]
         current = {a.line_id: a for a in s.exec(select(Annotation).where(
             Annotation.line_id.in_([l.id for l in lines]), Annotation.is_current == True)).all()}  # noqa: E712
-        todo = [l for l in lines if l.id not in current or (redo and current[l.id].source != HUMAN)]
-        out.append({"label": label, "lines": len(lines), "to_direct": len(todo)})
+        picked = set(chosen[label]) if chosen is not None else None
+        todo = to_direct(lines, current, redo, picked)
+        scene = {"label": label, "lines": len(lines), "to_direct": len(todo)}
+        if picked is not None:
+            scene["line_ids"] = [l.id for l in todo]
+            scene["kept"] = sum(1 for l in lines if l.id in picked and l.id in current and current[l.id].source == HUMAN)
+        out.append(scene)
     return out
 
 
@@ -217,7 +232,8 @@ def annotate(ctx: jobs.Reporter):
             if sc["to_direct"] == 0:
                 continue
             ctx.checkpoint()
-            done, failed = _direct_scene(ctx, project_id, sc["label"], p["redo"], cfg, source, done, failed, total)
+            done, failed = _direct_scene(ctx, project_id, sc["label"], p["redo"], cfg, source, done, failed, total,
+                                         chosen=sc.get("line_ids"))
     finally:
         gpu.stop_ollama()       # hand the GPU back for speech
         ctx.log("After: " + gpu.snapshot())
@@ -227,14 +243,16 @@ def annotate(ctx: jobs.Reporter):
     ctx.update(summary + ".")
 
 
-def _direct_scene(ctx, project_id, label, redo, cfg, source, done, failed, total):
+def _direct_scene(ctx, project_id, label, redo, cfg, source, done, failed, total, chosen=None):
+    """Direct one scene: all of it, or only `chosen` lines, with the whole scene
+    read either way. Chosen lines never rewrite the scene's notes."""
     with db.session(project_id) as s:
         cast = Cast(s)
         lines = scene_lines(s, label)
         speakable = [l for l in lines if not l.skip_reason]
         current = {a.line_id: a for a in s.exec(select(Annotation).where(
             Annotation.line_id.in_([l.id for l in speakable]), Annotation.is_current == True)).all()}  # noqa: E712
-        todo = [l for l in speakable if l.id not in current or (redo and current[l.id].source != HUMAN)]
+        todo = to_direct(speakable, current, redo, set(chosen) if chosen is not None else None)
         numbered = {l.id: i + 1 for i, l in enumerate(speakable)}
         by_number = {i + 1: l for i, l in enumerate(speakable)}
         briefs = cast.briefs(lines)
@@ -256,7 +274,7 @@ def _direct_scene(ctx, project_id, label, redo, cfg, source, done, failed, total
                             ("your own notes on the scene", notes_source == HUMAN)) if on) + ".")
 
     # 1. Read-through. Hand-written notes are the director's word and are kept.
-    if not notes or (redo and notes_source != HUMAN):
+    if not notes or (redo and chosen is None and notes_source != HUMAN):
         ctx.update(f"Reading the scene “{label}” ({len(lines)} lines)…")
         began = time.time()
         notes = chat(cfg, READ_SYSTEM, f"{told}CHARACTERS:\n{briefs}\n\n{previously}SCENE:\n{script}", NOTES_SCHEMA)["notes"]

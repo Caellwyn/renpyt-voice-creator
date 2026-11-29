@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api'
-import type { BulkAction, GeneratePlan, Speaker, Voice } from '../api'
+import type { AnnotatePlan, BulkAction, GeneratePlan, Speaker, Voice } from '../api'
 import { openInCast, useActiveJob, useProjectMutation } from '../hooks'
-import { CancelJob, ErrorNote } from './bits'
+import { CancelJob, ErrorNote, JobProgress } from './bits'
 import { NewVoiceInline, VoiceOptions } from './VoiceSelect'
 import type { MadeVoice } from './VoiceSelect'
 
@@ -73,7 +73,17 @@ export default function BulkPanel({ projectId, ids, voices, speakers, onClear }:
     onSuccess: (r) => setSaid(describePlan(r.plan, !!r.job, checked)),
   })
   const working = useActiveJob(projectId, (j) => j.type === 'synth')
-  const busy = act.isPending || generate.isPending
+
+  // Directing them: asked first, with how many lines and scenes, since the
+  // director reads each of their scenes whole.
+  const project = useQuery({ queryKey: ['project', projectId], queryFn: () => api.project(projectId) })
+  const info = useQuery({ queryKey: ['settings'], queryFn: api.settings })
+  const follows = !!project.data && !!info.data?.engines[project.data.default_engine]?.capabilities.includes('instruct')
+  const [directPlan, setDirectPlan] = useState<AnnotatePlan | null>(null)
+  const askDirect = useProjectMutation(projectId, () => api.annotate(projectId, { line_ids: ids, dry_run: true }))
+  const direct = useProjectMutation(projectId, () => api.annotate(projectId, { line_ids: ids }))
+  const directing = useActiveJob(projectId, (j) => j.type === 'annotate')
+  const busy = act.isPending || generate.isPending || askDirect.isPending || direct.isPending
 
   return (
     <aside className="detail bulk">
@@ -122,6 +132,47 @@ export default function BulkPanel({ projectId, ids, voices, speakers, onClear }:
           This is the same as choosing a voice in each line’s panel. The Cast tab still decides every other line.
         </p>
       </div>
+
+      {follows && (
+        <>
+          <h3>Their directions</h3>
+          {directing ? <JobProgress job={directing} projectId={projectId} /> : directPlan ? (
+            <div className="step-confirm">
+              {directPlan.lines === 0
+                ? <strong>None of these lines can be given a new direction.</strong>
+                : (
+                  <span>
+                    Direct <strong>{plural(directPlan.lines, 'line')}</strong>
+                    {directPlan.scenes > 1 && <> in {plural(directPlan.scenes, 'scene')}</>} with {directPlan.model}?
+                    The director reads each whole scene first, so this takes a moment for every scene.
+                  </span>
+                )}
+              {!!directPlan.kept && (
+                <p className="muted small">
+                  {plural(directPlan.kept, 'line')} you directed yourself {directPlan.kept === 1 ? 'keeps its direction' : 'keep their directions'}.
+                </p>
+              )}
+              <span className="actions">
+                {directPlan.lines > 0 && (
+                  <button className="primary" disabled={busy}
+                    onClick={() => direct.mutate(undefined, { onSuccess: () => setDirectPlan(null) })}>
+                    Start directing
+                  </button>
+                )}
+                <button onClick={() => setDirectPlan(null)}>Cancel</button>
+              </span>
+            </div>
+          ) : (
+            <div className="actions">
+              <button disabled={busy} onClick={() => askDirect.mutate(undefined, { onSuccess: (r) => setDirectPlan(r.plan) })}
+                title="The director writes a new direction for each of these lines, reading each scene whole. Directions you wrote are kept.">
+                Direct these…
+              </button>
+            </div>
+          )}
+          {(askDirect.isError || direct.isError) && <ErrorNote error={askDirect.error ?? direct.error} />}
+        </>
+      )}
 
       <h3>Their clips</h3>
       <div className="actions">

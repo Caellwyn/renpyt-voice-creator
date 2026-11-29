@@ -66,7 +66,7 @@ export type DirectionStatus = {
   model: string
 }
 
-export type AnnotatePlan = { scenes: number; lines: number; model: string }
+export type AnnotatePlan = { scenes: number; lines: number; model: string; /** chosen lines a person directed, left alone */ kept?: number }
 export type SceneInfo = {
   label: string
   file: string
@@ -441,7 +441,7 @@ export const api = {
     request<{ ok: boolean; line_id: number }>(`/projects/${enc(id)}/takes/${takeId}`, undefined, 'DELETE'),
   deleteUnusedTakes: (id: string, lineId: number) =>
     request<{ ok: boolean; deleted: number }>(`/projects/${enc(id)}/lines/${lineId}/takes`, undefined, 'DELETE'),
-  annotate: (id: string, body: { label?: string; file?: string; redo?: boolean; dry_run?: boolean }) =>
+  annotate: (id: string, body: { label?: string; file?: string; line_ids?: number[]; redo?: boolean; dry_run?: boolean }) =>
     request<{ plan: AnnotatePlan; job: Job | null }>(`/projects/${enc(id)}/annotate`, body),
   saveAnnotation: (id: string, lineId: number, body: { emotion: string; pace: string; direction: string }) =>
     request<unknown>(`/projects/${enc(id)}/lines/${lineId}/annotation`, body, 'PUT'),
