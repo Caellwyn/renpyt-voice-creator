@@ -119,15 +119,13 @@ def update_project(project_id: str, body: ProjectChanges):
             project.name = body.name.strip()
         if body.story_brief is not None:
             project.story_brief = body.story_brief.strip() or None
-        engine_changed = bool(body.default_engine) and body.default_engine != project.default_engine
         if body.default_engine:
             if body.default_engine not in ENGINES:
                 raise HTTPException(400, "Unknown engine.")
+            # Only new takes change: a clip keeps whichever engine made it (state.py).
             project.default_engine = body.default_engine
         s.add(project)
         s.commit()
-        if engine_changed:
-            state.recompute(s)          # clips made with the other engine are now out of date
         return project_json(project_id, s)
 
 

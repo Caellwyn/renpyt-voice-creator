@@ -72,6 +72,7 @@ def engine_for(project_id: str, create: bool = False):
     SQLModel.metadata.create_all(engine)
     _add_missing_columns(engine)
     _settle_approved(engine)
+    _refresh_statuses(engine)
     _engines[project_id] = engine
     return engine
 
@@ -100,6 +101,22 @@ def _settle_approved(engine):
         conn.execute(text(
             "UPDATE line SET status = 'approved' WHERE status = 'stale' AND id IN "
             "(SELECT line_id FROM take WHERE status = 'selected' AND approved = 1)"))
+
+
+def _refresh_statuses(engine):
+    """Statuses saved under an older rule for "out of date" are worked out again,
+    once, the first time this version opens the project (state.STATE_VERSION).
+    A brand-new database has no project row yet and is made current when created."""
+    from . import state
+    from .models import Project
+    with Session(engine, expire_on_commit=False) as s:
+        project = s.get(Project, 1)
+        if project is None or (project.state_version or 0) >= state.STATE_VERSION:
+            return
+        state.recompute(s)
+        project.state_version = state.STATE_VERSION
+        s.add(project)
+        s.commit()
 
 
 @contextmanager

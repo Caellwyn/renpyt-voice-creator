@@ -177,7 +177,7 @@ Run **Extract again** after editing the script. Lines you didn't touch keep thei
 
 ## Engines
 
-The engine is chosen per project in Settings:
+The engine is chosen per project in Settings. Switching doesn't redo anything: a clip keeps whichever engine made it, so some lines can come from one engine and some from the other.
 - **Qwen3-TTS clone:** copies the reference clip. It gives the most consistent voice but ignores directions; the delivery comes from the reference clip's mood.
 - **Qwen3-TTS CustomVoice with the voice transplanted (experimental):** speaks with the reference clip's voice and follows each line's direction.
 

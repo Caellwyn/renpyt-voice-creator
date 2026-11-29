@@ -121,8 +121,8 @@ def test_approve_reject_and_skip_many_lines(client, game):
 
 
 def test_an_approved_clip_stays_approved_when_the_voice_changes(client, game):
-    """Approved clips made with an older engine showed as out of date, so
-    "Voice what's missing" would have replaced them."""
+    """An approved clip that showed as out of date would be replaced by
+    "Voice what's missing"."""
     b = client.base
     add_narration(game, [100])
     (narrator,) = voices(client, "narrator")
@@ -133,7 +133,10 @@ def test_an_approved_clip_stays_approved_when_the_voice_changes(client, game):
                    text_sent="Line 100.", status="selected", approved=True))
         s.commit()
         state.recompute_lines(s, [line_id])
-    client.patch(b, json={"default_engine": "qwen_customvoice_xvec"})
+    # A new version of the voice: the clip was made with the old one.
+    cand = client.post(f"{b}/voices/{narrator}/candidates/upload", params={"ref_text": "Hello."},
+                       content=wav_bytes()).json()
+    client.post(f"{b}/candidates/{cand['id']}/promote")
     line = client.get(f"{b}/lines/{line_id}").json()
     assert line["status"] == "approved"
     assert line["takes"][0]["stale_reasons"]            # the panel still says what changed
@@ -147,3 +150,32 @@ def test_an_approved_clip_stays_approved_when_the_voice_changes(client, game):
         s.commit()
     db.forget(game)
     assert client.get(f"{b}/lines/{line_id}").json()["status"] == "approved"
+
+
+def test_voicing_can_include_steady_clips_on_lines_directed_since(client, game):
+    """A clip keeps whichever engine made it, so a steady clip on a line that has
+    a direction now isn't out of date. Voicing offers to redo it."""
+    from voicecreator.models import Annotation
+    b = client.base
+    add_narration(game, [100, 101])
+    (narrator,) = voices(client, "narrator")
+    client.post(f"{b}/rules", json={"who": "", "scope": "global", "voice_id": narrator})
+    directed, plain = ids_of(client, label="long")
+    with db.session(game) as s:
+        for line_id, n in ((directed, 100), (plain, 101)):
+            s.add(Take(line_id=line_id, file=f"takes/{n}.ogg", voice_version_id=1, engine="qwen_clone",
+                       text_sent=f"Line {n}.", status="selected"))
+        s.add(Annotation(line_id=directed, direction="Whispering.", source="human", hash="h", is_current=True))
+        s.commit()
+        state.recompute(s)
+    ask = {"filter": {"label": "long"}, "which": "todo", "dry_run": True}
+
+    client.patch(b, json={"default_engine": "qwen_clone"})
+    plan = client.post(f"{b}/generate", json=ask).json()["plan"]
+    assert (plan["lines"], plan["ignoring_direction"]) == (0, 0)    # the steady engine ignores it anyway
+
+    client.patch(b, json={"default_engine": "qwen_customvoice_xvec"})
+    plan = client.post(f"{b}/generate", json=ask).json()["plan"]
+    assert (plan["lines"], plan["ignoring_direction"]) == (0, 1)
+    plan = client.post(f"{b}/generate", json={**ask, "include_ignoring": True}).json()["plan"]
+    assert (plan["lines"], plan["including_ignoring"]) == (1, True)

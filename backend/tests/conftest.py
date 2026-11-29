@@ -32,7 +32,8 @@ def game(tmp_path, monkeypatch):
     (tmp_path / "game" / "game").mkdir(parents=True)
     db.engine_for("t", create=True)
     with db.session("t") as s:
-        s.add(Project(id=1, name="t", game_path=str(tmp_path / "game"), extracted_at=now()))
+        s.add(Project(id=1, name="t", game_path=str(tmp_path / "game"), extracted_at=now(),
+                      state_version=state.STATE_VERSION))
         projects.ingest(s, [dict(r) for r in ROWS], {"q": {"display_name": "???", "color": "#888888"}})
         s.commit()
         state.recompute(s)

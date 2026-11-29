@@ -12,9 +12,10 @@ const LEFT_OUT: Record<string, string> = {
 
 type Which = 'todo' | 'all'
 type Scope = { file?: string; label?: string }
+type VoiceAsk = { which: Which; include: boolean }
 type Asked =
   | { step: 'direct'; redo: boolean; plan: AnnotatePlan }
-  | { step: 'voice'; which: Which; plan: GeneratePlan }
+  | { step: 'voice'; ask: VoiceAsk; plan: GeneratePlan }
 
 /** The two steps of voicing a scene, in order: direct it, then voice it.
  *
@@ -44,11 +45,13 @@ export default function GenerateBar({ projectId, filters, scope, counts, onBrief
     onSuccess: (r, redo) => setAsked({ step: 'direct', redo, plan: r.plan }),
   })
   const askVoice = useMutation({
-    mutationFn: (which: Which) => api.generate(projectId, { filter, which, dry_run: true }),
-    onSuccess: (r, which) => setAsked({ step: 'voice', which, plan: r.plan }),
+    mutationFn: ({ which, include }: VoiceAsk) =>
+      api.generate(projectId, { filter, which, include_ignoring: include, dry_run: true }),
+    onSuccess: (r, ask) => setAsked({ step: 'voice', ask, plan: r.plan }),
   })
   const direct = useProjectMutation(projectId, (redo: boolean) => api.annotate(projectId, { ...target, redo }))
-  const voice = useProjectMutation(projectId, (which: Which) => api.generate(projectId, { filter, which }))
+  const voice = useProjectMutation(projectId, ({ which, include }: VoiceAsk) =>
+    api.generate(projectId, { filter, which, include_ignoring: include }))
   const error = askDirect.error ?? askVoice.error ?? direct.error ?? voice.error
 
   const st = status.data
@@ -93,12 +96,12 @@ export default function GenerateBar({ projectId, filters, scope, counts, onBrief
       </div>
     )
   } else if (asked?.step === 'voice') {
-    const { plan, which } = asked
+    const { plan, ask } = asked
     const left = Object.entries(plan.left_out).map(([k, n]) => `${n.toLocaleString()} ${LEFT_OUT[k] ?? k}`)
     const minutes = plan.estimated_minutes < 1 ? 'a minute' : `${Math.round(plan.estimated_minutes).toLocaleString()} minutes`
     const start = (
       <button className={plan.undirected > 0 ? undefined : 'primary'} disabled={voice.isPending}
-        onClick={() => voice.mutate(which, { onSuccess: () => setAsked(null) })}>
+        onClick={() => voice.mutate(ask, { onSuccess: () => setAsked(null) })}>
         {plan.undirected > 0 ? 'Voice them without directions' : 'Start voicing'}
       </button>
     )
@@ -110,6 +113,14 @@ export default function GenerateBar({ projectId, filters, scope, counts, onBrief
           </span>
         )}
         {left.length > 0 && <span className="muted small"> Left out: {left.join(', ')}.</span>}
+        {plan.ignoring_direction > 0 && (
+          <label className="check">
+            <input type="checkbox" checked={ask.include} disabled={askVoice.isPending}
+              onChange={(e) => askVoice.mutate({ ...ask, include: e.target.checked })} />
+            Also redo {plan.ignoring_direction.toLocaleString()} lines whose clips were made by an engine that
+            ignores directions, though they have a direction now
+          </label>
+        )}
         {plan.lines > 0 && plan.undirected > 0 && (
           <p className="warn">
             <strong>{plan.undirected.toLocaleString()} of them have no direction yet.</strong>{' '}
@@ -165,11 +176,11 @@ export default function GenerateBar({ projectId, filters, scope, counts, onBrief
             <span className="muted small"> {done.toLocaleString()} of {total.toLocaleString()} lines have audio.</span>
             <div className="actions">
               {voicing && <JobProgress job={voicing} projectId={projectId} />}
-              <button className={directDue ? undefined : 'primary'} onClick={() => askVoice.mutate('todo')} disabled={askVoice.isPending}
+              <button className={directDue ? undefined : 'primary'} onClick={() => askVoice.mutate({ which: 'todo', include: false })} disabled={askVoice.isPending}
                 title="Unvoiced and out-of-date lines among those shown">
                 Voice what’s missing…
               </button>
-              <button onClick={() => askVoice.mutate('all')} disabled={askVoice.isPending}
+              <button onClick={() => askVoice.mutate({ which: 'all', include: false })} disabled={askVoice.isPending}
                 title="Make new clips for every line shown, except approved ones">
                 Redo all shown…
               </button>

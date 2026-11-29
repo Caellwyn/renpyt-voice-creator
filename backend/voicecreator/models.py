@@ -28,6 +28,9 @@ class Project(SQLModel, table=True):
     installed_at: Optional[datetime] = None
     experiment_imported_at: Optional[datetime] = None
     story_brief: Optional[str] = None       # what the director model is told about the whole story
+    # Which rule for "out of date" the saved statuses follow (state.STATE_VERSION).
+    # 0 in databases from before it existed, so they are brought up to date.
+    state_version: int = 0
     created_at: datetime = Field(default_factory=now)
 
 

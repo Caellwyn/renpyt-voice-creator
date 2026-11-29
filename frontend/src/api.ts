@@ -52,6 +52,9 @@ export type GeneratePlan = {
   engine_label: string
   uses_directions: boolean
   undirected: number
+  /** Lines with a direction whose clip was made by an engine that ignores directions. */
+  ignoring_direction: number
+  including_ignoring: boolean
   estimated_minutes: number
 }
 
@@ -403,7 +406,7 @@ export const api = {
   },
   settings: () => request<SettingsInfo>('/settings'),
   saveSettings: (changes: unknown) => request<SettingsInfo>('/settings', changes, 'PUT'),
-  generate: (id: string, body: { filter: Partial<LineFilters> & { line_ids?: number[] }; which?: string; engine?: string; dry_run?: boolean; check?: boolean }) =>
+  generate: (id: string, body: { filter: Partial<LineFilters> & { line_ids?: number[] }; which?: string; engine?: string; dry_run?: boolean; check?: boolean; include_ignoring?: boolean }) =>
     request<{ plan: GeneratePlan; job: Job | null }>(`/projects/${enc(id)}/generate`, body),
   design: (id: string, voiceId: number, n: number) => request<Job>(`/projects/${enc(id)}/voices/${voiceId}/design`, { n }),
   voiceLabels: (id: string, voiceId: number) =>

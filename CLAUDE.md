@@ -5,7 +5,7 @@ A local web app for adding AI voice-over to Ren'Py games without editing the gam
 ## Layout
 - `backend/`: Python 3.12, FastAPI, managed with uv. Package `voicecreator`:
   - `models.py`, `db.py`: the per-project SQLite database. Each project is a folder under `%USERPROFILE%\RenpyVoiceProjects` (or `RVC_PROJECTS_DIR`), and the folder name is its ID. New columns are added to old databases automatically; nothing else is migrated.
-  - `state.py`: the only place voice rules are resolved and takes are judged out of date. It writes the derived columns `Line.voice_id`, `Line.thought` and `Line.status`. Call `state.recompute` after changing rules, voice versions or the engine, and `state.recompute_lines` after changing a line's takes or direction. An approved take stays approved whatever changes.
+  - `state.py`: the only place voice rules are resolved and takes are judged out of date. It writes the derived columns `Line.voice_id`, `Line.thought` and `Line.status`. Call `state.recompute` after changing rules or voice versions, and `state.recompute_lines` after changing a line's takes or direction. An approved take stays approved whatever changes. Switching the project's engine changes only new takes: a clip keeps whichever engine made it. When this rule changes, raise `state.STATE_VERSION` so saved statuses are worked out again on opening.
   - `textrules.py`: pronunciations and skip rules. It writes `Line.spoken` and `Line.skip_reason`; call `textrules.apply` after changing them.
   - `renpy/`: game detection, extraction (`extract.py`, plus `rvc_dialogue.py`, which runs inside older games' Ren'Py), text cleanup, and `hook.py` (install, remove, voice pack).
   - `jobs.py`: the job queue. `enqueue` is for GPU work and runs one job at a time; `start` is for work that doesn't need the GPU. A job writes its own log with `ctx.log`; each clip's timing goes there.
@@ -29,7 +29,7 @@ Use games you made or have the right to process. Anything that generates or anno
 ## Gotchas learned while building
 - **Filter and count lines in SQL, never in Python or the browser.** A large game has 300,000 lines in 60 files with hundreds of speakers.
 - **SQLModel refuses datetimes without a timezone.** Use `models.now()`; SQLite hands them back naive, and they are UTC.
-- **Annotations only make a take out of date for engines that follow instructions** (`engines.registry.uses_instructions`). Base cloning ignores them.
+- **A direction only makes a take out of date if the take's engine follows instructions** (`engines.registry.uses_instructions`), and only when what the engine would hear changes: `Take.instruction_sent` against `state.instruction_for`, pace included. Emotion and emphasis aren't sent, so they don't count. Base cloning ignores directions.
 - **Stop a running backend before `uv add` or `uv sync`:** Windows locks `voicecreator.exe`.
 - **Engine workers reply on a duplicate of stdout** and send everything else to stderr, because model libraries print while loading.
 - **Clips are loudness-normalised when saved** (`audio.finish`), so installing is a plain copy.

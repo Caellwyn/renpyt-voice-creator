@@ -32,7 +32,8 @@ def create(game_path: str, name: str | None = None) -> str:
     db.engine_for(project_id, create=True)
     with db.session(project_id) as s:
         s.add(Project(id=1, name=name, game_path=info["game_path"], launcher=info["launcher"],
-                      python_path=info["python"], renpy_version=info["renpy_version"]))
+                      python_path=info["python"], renpy_version=info["renpy_version"],
+                      state_version=state.STATE_VERSION))
         s.commit()
     start_extraction(project_id)
     return project_id

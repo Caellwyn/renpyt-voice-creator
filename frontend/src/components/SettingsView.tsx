@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, voiced } from '../api'
+import { api } from '../api'
 import type { Project, SettingsInfo } from '../api'
 import { useProjectMutation } from '../hooks'
 import { ErrorNote } from './bits'
@@ -131,7 +131,6 @@ function MachineSettings({ info }: { info: SettingsInfo }) {
 
 function ProjectSettings({ project, info }: { project: Project; info: SettingsInfo }) {
   const update = useProjectMutation(project.id, (engine: string) => api.updateProject(project.id, { default_engine: engine }))
-  const made = voiced(project.counts)
   return (
     <section className="card settings">
       <h2>This project</h2>
@@ -147,8 +146,8 @@ function ProjectSettings({ project, info }: { project: Project; info: SettingsIn
         </label>
       ))}
       <p className="muted small">
-        Lines are voiced with this engine. Changing it marks clips made with the other engine as out of date
-        {made > 0 ? ` (${made.toLocaleString()} now).` : '.'} Changing back clears that again.
+        New clips are made with this engine. Clips you already have stay as they are, whichever engine made them,
+        so you can switch back and forth. The first clip after a switch waits a few seconds while the other model loads.
       </p>
       {update.isError && <ErrorNote error={update.error} />}
       <h3>Folders</h3>

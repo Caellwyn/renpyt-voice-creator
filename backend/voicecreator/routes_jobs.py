@@ -159,6 +159,22 @@ class GenerateBody(BaseModel):
     # False for a line voiced by hand from its panel: the person is about to
     # listen to it, so Whisper needn't.
     check: bool = True
+    # Also redo lines that have a direction their clip ignores (see below).
+    include_ignoring: bool = False
+
+
+def ignoring_direction(s, conditions: list) -> list[int]:
+    """Lines whose clip was made by an engine that ignores directions, though
+    the line has a direction now. Such a clip isn't out of date (a clip keeps
+    whichever engine made it), so "what's missing" leaves it alone unless asked."""
+    steady = [k for k in ENGINES if not uses_instructions(k)]
+    return list(s.exec(
+        select(Line.id)
+        .join(Take, (Take.line_id == Line.id) & (Take.status == "selected"))
+        .join(Annotation, (Annotation.line_id == Line.id) & (Annotation.is_current == True))  # noqa: E712
+        .where(*conditions, Line.status.in_(("voiced", "flagged")), Take.engine.in_(steady),
+               func.trim(func.coalesce(Annotation.direction, "")) != "")
+        .order_by(Line.order)).all())
 
 
 @router.post("/generate")
@@ -170,14 +186,19 @@ def generate(project_id: str, body: GenerateBody):
         raise HTTPException(400, "Unknown engine.")
     with open_session(project_id) as s:
         engine = body.engine or s.get(Project, 1).default_engine
+        directed = uses_instructions(engine)
         cond = [*body.filter.conditions(), Line.status.in_(WHICH[body.which])]
         ids = list(s.exec(select(Line.id).where(*cond).order_by(Line.order)).all())
+        ignoring = ignoring_direction(s, body.filter.conditions()) if directed and body.which == "todo" else []
+        if body.include_ignoring and ignoring:
+            ids = list(s.exec(select(Line.id).where(Line.id.in_(set(ids) | set(ignoring)))
+                              .order_by(Line.order)).all())
         items, left_out = generation.plan_synth(s, ids, engine)
         seconds = s.exec(select(func.avg(Take.duration))).one() or 4.0
-    directed = uses_instructions(engine)
     plan = {"lines": len(items), "left_out": {k: v for k, v in left_out.items() if v},
             "engine": engine, "engine_label": ENGINES[engine]["label"],
             "uses_directions": directed,
+            "ignoring_direction": len(ignoring), "including_ignoring": bool(body.include_ignoring and ignoring),
             "undirected": sum(1 for i in items if not i["instruction"]) if directed else 0,
             # Measured on an 8 GB laptop GPU: one line at a time takes about three
             # times the clip's length; several at once, about its length.

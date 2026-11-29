@@ -4,12 +4,14 @@ Two rules live here and nowhere else:
 
 * Voice rules. A rule gives a character's lines to a voice within a scope;
   the most specific scope wins (lines, then label, then file, then global).
-* Status. Skipped, then out of date, then approved, then flagged by a check,
+* Status. Skipped, then approved, then out of date, then flagged by a check,
   then voiced: the first that applies.
-* Out of date. A selected take is stale when any input it was made from
-  differs from the line's current inputs: the spoken text, the voice's current
-  version, the engine, and (only for engines that follow instructions) the
-  annotation.
+* Out of date. A selected take is stale when what it was made from differs
+  from what the line would be voiced with now: the spoken text, the voice's
+  current version, and (only for a take whose engine follows directions) the
+  instruction the engine heard. Which engine the project uses doesn't count:
+  switching engines changes how new takes are made, and a take keeps whichever
+  engine made it.
 
 `recompute` writes the results to Line.voice_id, Line.thought and Line.status.
 """
@@ -19,8 +21,12 @@ import json
 from sqlalchemy import case, update
 from sqlmodel import Session, select
 
-from .engines.registry import uses_instructions
-from .models import Annotation, Line, Project, Take, Voice, VoiceRule, VoiceVersion
+from .engines.registry import ENGINES, uses_instructions
+from .models import Annotation, Line, Take, Voice, VoiceRule, VoiceVersion
+
+# Raised when the rule for out of date changes, so that projects saved under
+# the old rule are put right when they are opened (db.engine_for).
+STATE_VERSION = 1
 
 SCOPES = ("global", "file", "label", "lines")
 STATUSES = ("unvoiced", "voiced", "stale", "flagged", "approved", "skipped")
@@ -63,15 +69,19 @@ def apply_rules(session: Session):
 
 
 class Inputs:
-    """The current inputs that takes are compared against."""
+    """The current inputs that takes are compared against. `every_line` loads
+    every line's direction at once, for a pass over the whole project; without
+    it each line's is looked up when asked for."""
 
-    def __init__(self, session: Session):
-        project = session.get(Project, 1)
-        self.engine = project.default_engine if project else "qwen_clone"
+    def __init__(self, session: Session, every_line: bool = False):
         self.voices = {v.id: v for v in session.exec(select(Voice)).all()}
         self.versions = {v.id: v for v in session.exec(select(VoiceVersion)).all()}
         self.current = {v.voice_id: v for v in self.versions.values() if v.is_current}
         self._session = session
+        self._instructions = None
+        if every_line:
+            self._instructions = {a.line_id: instruction_for(a) for a in session.exec(
+                select(Annotation).where(Annotation.is_current == True)).all()}  # noqa: E712
 
     def version_label(self, version_id) -> str:
         v = self.versions.get(version_id)
@@ -79,10 +89,11 @@ class Inputs:
             return "an unknown voice version"
         return f"{self.voices[v.voice_id].name} v{v.number}"
 
-    def annotation_hash(self, line_id):
-        row = self._session.exec(select(Annotation.hash).where(
-            Annotation.line_id == line_id, Annotation.is_current == True)).first()  # noqa: E712
-        return row
+    def instruction(self, line_id) -> str | None:
+        """What an engine that follows directions would be told for this line now."""
+        if self._instructions is not None:
+            return self._instructions.get(line_id)
+        return instruction_for(current_annotation(self._session, line_id))
 
 
 def stale_reasons(line: Line, take: Take, inputs: Inputs) -> list[dict]:
@@ -109,10 +120,12 @@ def stale_reasons(line: Line, take: Take, inputs: Inputs) -> list[dict]:
                         "detail": f"Made with {inputs.version_label(made_with.id)}; "
                                   f"the current version is {now}."})
 
-    if take.engine != inputs.engine:
+    if take.engine not in ENGINES:
         reasons.append({"kind": "engine",
-                        "detail": f"Made with {take.engine}; the project now uses {inputs.engine}."})
-    elif uses_instructions(take.engine) and take.annotation_hash != inputs.annotation_hash(line.id):
+                        "detail": f"Made with {take.engine}, an engine this version of the app doesn't have."})
+    elif uses_instructions(take.engine) and (take.instruction_sent or None) != inputs.instruction(line.id):
+        # Compared as the engine heard it, pace included. Emotion and emphasis
+        # aren't sent, so changing only those doesn't call for a new clip.
         reasons.append({"kind": "annotation", "detail": "The direction has changed since this was made."})
     return reasons
 
@@ -167,7 +180,7 @@ def recompute(session: Session):
     apply_rules(session)
     session.exec(update(Line).values(
         status=case((Line.skip_reason.is_not(None), "skipped"), else_="unvoiced")))
-    inputs = Inputs(session)
+    inputs = Inputs(session, every_line=True)
     selected = session.exec(select(Take, Line).join(Line, Line.id == Take.line_id)
                             .where(Take.status == "selected")).all()
     by_status = {}
