@@ -34,7 +34,9 @@ uv run voicecreator
 
 Then open http://127.0.0.1:8765 in your browser. Next time, `uv run voicecreator` in the `backend` folder is all you need.
 
-`setup` builds a separate Python environment for each speech engine and downloads the models, which takes a while. `uv run voicecreator setup --check` reports what is already in place without changing anything. The Settings tab shows the same check.
+`setup` builds a separate Python environment for each speech engine and downloads the models, which takes a while. `uv run voicecreator setup --check` reports what is already in place without changing anything.
+
+The app's opening page checks the same things, and this computer too: its graphics card, memory and free disk space. It can run the setup for you and download the director model through Ollama, so you can also skip `setup` above and use the button there. A graphics card with less than 8 GB of video memory still works on Windows, but slowly, as the models spill into the computer's main memory; the page says so first.
 
 ## The workflow
 
@@ -47,6 +49,8 @@ Do one scene from start to finish before you do the rest. You'll learn what your
 On the opening page, choose your game's folder (the one that contains `game/`) and give the project a name. The app runs the game's own Ren'Py to list every line of dialogue, which takes about a minute for a large game. It works from the compiled `.rpyc` and `.rpa` files, so it doesn't need your source scripts. Older Ren'Py versions (6.99 and 7) work too: where their own export can't read compiled scripts, the app runs its own export inside the game instead.
 
 Each line is identified the same way Ren'Py's translation system identifies it: its label plus a short code made from its text. That's what lets the game find the right clip later.
+
+The app also follows the story from the `start` label inside the game's Ren'Py, to learn which scene comes first in play. When the extraction is done it suggests a first scene: where the game begins, and a few easy ones with few characters and not many lines. **Start here** opens the Cast tab on that scene's characters.
 
 Projects are kept in `%USERPROFILE%\RenpyVoiceProjects`, one folder each. When you change the game's script, press **Extract again** at the top of the project. **Delete this project**, under Settings, removes a project's folder with its clips; the game is never touched.
 

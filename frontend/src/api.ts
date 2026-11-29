@@ -70,6 +70,33 @@ export type DirectionStatus = {
   model: string
 }
 
+export type SetupState = {
+  uv: boolean
+  envs: Record<string, { python: string; found: boolean; managed: boolean; partial: boolean }>
+  models: { name: string; found: boolean }[]
+  ollama: { running: boolean; model: string; has_model: boolean; url: string }
+  gpu: boolean
+  gpu_info: { name: string; vram_gb: number | null; driver: string } | null
+  memory_gb: number | null
+  space: { what: string; needs_gb: number; free_gb: number | null; drive: string }[]
+  verdict: { level: 'ready' | 'slow' | 'cannot'; problems: string[]; note: string | null }
+  report: string[]
+  guide: Guide
+}
+
+export type Guide = { off: boolean; learned: string[]; accepted_slow: boolean }
+export type SetupRun = { running: boolean; started: boolean; exit_code: number | null; log: string[] }
+export type PullState = { running: boolean; model: string | null; status: string | null; completed: number; total: number; error: string | null }
+export type SceneSuggestion = {
+  label: string
+  file: string
+  lines: number
+  speaker_count: number
+  speakers: string[]
+  first_line: string | null
+  story: number | null
+}
+
 export type AnnotatePlan = { scenes: number; lines: number; model: string; /** chosen lines a person directed, left alone */ kept?: number }
 export type SceneInfo = {
   label: string
@@ -117,6 +144,9 @@ export type Project = {
   story_brief: string | null // what the director model is told about the whole story
   counts: Counts
   extract_job: Job | null
+  /** The scene chosen to start with; '' when choosing was put off; null when never asked. */
+  first_scene: string | null
+  voices: number
 }
 
 export type Detected = {
@@ -413,7 +443,7 @@ export const api = {
   deleteVersion: (id: string, versionId: number) =>
     request<unknown>(`/projects/${enc(id)}/voice-versions/${versionId}`, undefined, 'DELETE'),
   deleteProject: (id: string) => request<{ ok: boolean }>(`/projects/${enc(id)}`, undefined, 'DELETE'),
-  updateProject: (id: string, changes: { name?: string; default_engine?: string; story_brief?: string }) =>
+  updateProject: (id: string, changes: { name?: string; default_engine?: string; story_brief?: string; first_scene?: string }) =>
     request<Project>(`/projects/${enc(id)}`, changes, 'PATCH'),
   updateLine: (id: string, lineId: number, changes: { spoken_override?: string; skip?: boolean }) =>
     request<LineDetail>(`/projects/${enc(id)}/lines/${lineId}`, changes, 'PATCH'),
@@ -472,7 +502,16 @@ export const api = {
     request<{ lines_changed: number }>(`/projects/${enc(id)}/text-rules`, rule),
   deleteTextRule: (id: string, ruleId: number) =>
     request<{ lines_changed: number }>(`/projects/${enc(id)}/text-rules/${ruleId}`, undefined, 'DELETE'),
-  setupCheck: () => request<{ report: string[] }>('/setup/check'),
+  setupCheck: () => request<SetupState>('/setup/check'),
+  setupRun: () => request<SetupRun>('/setup/run', {}),
+  setupRunStatus: () => request<SetupRun>('/setup/run'),
+  ollamaPull: (model?: string) => request<PullState>('/ollama/pull', { model }),
+  ollamaPullStatus: () => request<PullState>('/ollama/pull'),
+  guide: () => request<Guide>('/guide'),
+  changeGuide: (changes: { off?: boolean; learned?: string[]; forget?: boolean; accepted_slow?: boolean }) =>
+    request<Guide>('/guide', changes, 'PATCH'),
+  sceneSuggestions: (id: string) =>
+    request<{ beginning: SceneSuggestion | null; easy: SceneSuggestion[]; story_known: boolean }>(`/projects/${enc(id)}/scene-suggestions`),
   installStatus: (id: string) => request<InstallStatus>(`/projects/${enc(id)}/install`),
   install: (id: string) => request<Job>(`/projects/${enc(id)}/install`, {}),
   uninstall: (id: string) => request<{ removed: number }>(`/projects/${enc(id)}/uninstall`, {}),

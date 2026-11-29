@@ -4,6 +4,7 @@ import { api, speakable } from '../api'
 import type { Project } from '../api'
 import { ErrorNote, JobProgress, ProgressBar } from '../components/bits'
 import { formatDate } from '../format'
+import Readiness from '../components/Readiness'
 
 function useDebounced<T>(value: T, ms: number): T {
   const [slow, setSlow] = useState(value)
@@ -119,6 +120,7 @@ export default function ProjectsPage() {
       {projects.isError && (
         <p className="error">The backend isn't reachable ({projects.error.message}). Start it with “uv run voicecreator”.</p>
       )}
+      <Readiness />
       <section className="project-list">
         {projects.data?.projects.map((p) => <ProjectCard key={p.id} project={p} />)}
         {projects.data?.projects.length === 0 && (

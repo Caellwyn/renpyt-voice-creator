@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api'
 import type { Candidate, Voice } from '../api'
-import { useActiveJob, useProjectMutation } from '../hooks'
+import { useActiveJob, useProjectMutation, useSpeechReady } from '../hooks'
 import { ErrorNote, JobProgress } from './bits'
 
 /** Ask the design model for new candidate clips from the voice's description.
@@ -11,18 +11,20 @@ export default function DesignPanel({ projectId, voice, ready, beforeRun }: {
   projectId: string; voice: Voice; ready: boolean; beforeRun: () => Promise<void>
 }) {
   const [n, setN] = useState(4)
+  const speech = useSpeechReady()
   const design = useProjectMutation(projectId, () => beforeRun().then(() => api.design(projectId, voice.id, n)))
   const job = useActiveJob(projectId, (j) => j.type === 'design' && j.voice_id === voice.id)
   if (job) return <JobProgress job={job} projectId={projectId} />
   return (
     <span className="design">
-      <button className="primary" onClick={() => design.mutate(undefined)} disabled={!ready || design.isPending}
+      <button className="primary" onClick={() => design.mutate(undefined)} disabled={!ready || !speech || design.isPending}
         title={ready ? undefined : 'Fill in how the voice sounds and its reference sentence on the character sheet first'}>
         Design candidates
       </button>
       <input type="number" min={1} max={12} value={n} aria-label="How many candidates"
         onChange={(e) => setN(Math.max(1, Math.min(12, Number(e.target.value) || 1)))} />
       {!ready && <span className="muted small">Needs a description and a reference sentence.</span>}
+      {!speech && <span className="muted small">The speech models aren't set up yet; the opening page shows what's missing.</span>}
       {design.isError && <ErrorNote error={design.error} />}
     </span>
   )

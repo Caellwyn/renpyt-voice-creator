@@ -81,6 +81,15 @@ export function remember(key: string, value: unknown) {
   } catch { /* storage is blocked or full; the in-memory copy still works */ }
 }
 
+/** Whether the speech engine can be used here, from the machine's setup check.
+ *  Until it has been checked, assume it can. */
+export function useSpeechReady(): boolean {
+  const check = useQuery({ queryKey: ['setup-check'], queryFn: api.setupCheck, staleTime: 60_000 })
+  const d = check.data
+  if (!d?.verdict) return true             // not checked yet, or by a backend that doesn't say
+  return d.verdict.level !== 'cannot' && !!d.envs.qwen?.found && d.models.filter((m) => m.name.startsWith('Qwen/')).every((m) => m.found)
+}
+
 /** Go to the Cast tab, open on one character with one of their voices selected. */
 export function openInCast(projectId: string, who: string, voiceId: number) {
   remember(`cast:${projectId}:selected`, who)

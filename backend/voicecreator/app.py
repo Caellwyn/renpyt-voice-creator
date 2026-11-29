@@ -15,7 +15,7 @@ from . import __version__, db, generation, gpu, jobs, projects, routes_bulk, rou
 from .engines.registry import ENGINES
 from .jobs import job_json
 from .linequery import ACTIVE, LineFilter
-from .models import Annotation, Job, Line, Project, Scene, Take, VoiceRule
+from .models import Annotation, Job, Line, Project, Scene, Take, Voice, VoiceRule
 from .renpy import detect as rpy_detect
 from .web import found, iso, open_session, project_file
 
@@ -41,6 +41,7 @@ def project_json(project_id: str, s) -> dict:
         "extracted_at": iso(p.extracted_at), "default_engine": p.default_engine,
         "installed_at": iso(p.installed_at),
         "folder": str(db.project_dir(project_id)), "story_brief": p.story_brief,
+        "first_scene": p.first_scene, "voices": s.exec(select(func.count()).select_from(Voice)).one(),
         "counts": projects.status_counts(s),
         "extract_job": job_json(projects.latest_job(s, "extract")),
     }
@@ -109,6 +110,7 @@ class ProjectChanges(BaseModel):
     name: str | None = None
     default_engine: str | None = None
     story_brief: str | None = None          # "" clears it
+    first_scene: str | None = None          # a label, or "" to put choosing one off
 
 
 @app.patch("/api/projects/{project_id}")
@@ -119,6 +121,10 @@ def update_project(project_id: str, body: ProjectChanges):
             project.name = body.name.strip()
         if body.story_brief is not None:
             project.story_brief = body.story_brief.strip() or None
+        if body.first_scene is not None:
+            if body.first_scene and s.get(Scene, body.first_scene) is None:
+                raise HTTPException(400, "There is no scene with that label.")
+            project.first_scene = body.first_scene
         if body.default_engine:
             if body.default_engine not in ENGINES:
                 raise HTTPException(400, "Unknown engine.")

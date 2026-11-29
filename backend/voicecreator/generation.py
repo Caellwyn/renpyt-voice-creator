@@ -376,6 +376,8 @@ def synth(ctx: jobs.Reporter):
         summary += f"; {failed} failed (see the log)"
     if notes:
         summary += f". Left out: {', '.join(notes)}"
+    if failed == total:
+        raise RuntimeError(summary + ".")      # nothing was made: say so, rather than "done"
     ctx.update(summary + ".")
     if p.get("check", True):
         queue_check(ctx, project_id, made, cfg)

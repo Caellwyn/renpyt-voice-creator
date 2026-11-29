@@ -78,6 +78,15 @@ def _extract(project_id: str, report: jobs.Reporter):
         report.update("Working out voices and statuses…", progress=0.9)
         state.recompute(s)
 
+    # Which scene comes first in play, for suggesting where to start. Best effort.
+    report.update("Following the story from its start…", progress=0.95)
+    order, note = rpy_extract.run_story_walk(game, info["python"], info["launcher"],
+                                             db.project_dir(project_id) / "story_order.txt")
+    with db.session(project_id) as s:
+        set_story_order(s, order or [])
+    report.update(log=f"Story order: {len(order)} labels reached from start." if order
+                  else f"The story's order couldn't be followed, so scenes keep file order.\n{note}")
+
     summary = f"{counts['total']:,} lines in {counts['files']} files"
     changes = [f"{counts[k]:,} {k}" for k in ("added", "changed", "removed") if counts[k] and counts["existing"]]
     if changes:
@@ -85,6 +94,14 @@ def _extract(project_id: str, report: jobs.Reporter):
     if bad:
         summary += f"; {bad} unreadable rows skipped"
     report.update(summary + ".")
+
+
+def set_story_order(s: Session, order: list[str]):
+    """Record each scene's place in the order play reaches it. Commits."""
+    s.exec(update(Scene).values(story_order=None))
+    for n, label in enumerate(order):
+        s.exec(update(Scene).where(Scene.label == label).values(story_order=n))
+    s.commit()
 
 
 def line_fields(row: dict, order: int, names: dict) -> dict:

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { api, speakable, voiced } from '../api'
 import type { AnnotatePlan, Counts, GeneratePlan, LineFilters } from '../api'
-import { useActiveJob, useProjectMutation } from '../hooks'
+import { useActiveJob, useProjectMutation, useSpeechReady } from '../hooks'
 import { ErrorNote, JobProgress } from './bits'
 
 const LEFT_OUT: Record<string, string> = {
@@ -43,6 +43,7 @@ export default function GenerateBar({ projectId, filters, scope, counts, onBrief
   const info = useQuery({ queryKey: ['settings'], queryFn: api.settings })
   const setEngine = useProjectMutation(projectId, (engine: string) => api.updateProject(projectId, { default_engine: engine }))
   const engine = project.data?.default_engine ?? ''
+  const speech = useSpeechReady()
   const directing = useActiveJob(projectId, (j) => j.type === 'annotate')
   const voicing = useActiveJob(projectId, (j) => j.type === 'synth')
   const checking = useActiveJob(projectId, (j) => j.type === 'qa')
@@ -205,11 +206,11 @@ export default function GenerateBar({ projectId, filters, scope, counts, onBrief
             <span className="muted small"> {done.toLocaleString()} of {total.toLocaleString()} lines have audio.</span>
             <div className="actions">
               {voicing && <JobProgress job={voicing} projectId={projectId} />}
-              <button className={directDue ? undefined : 'primary'} onClick={() => askVoice.mutate({ which: 'todo', include: false })} disabled={askVoice.isPending}
+              <button className={directDue ? undefined : 'primary'} onClick={() => askVoice.mutate({ which: 'todo', include: false })} disabled={askVoice.isPending || !speech}
                 title="Unvoiced and out-of-date lines among those shown">
                 Voice what’s missing…
               </button>
-              <button onClick={() => askVoice.mutate({ which: 'all', include: false })} disabled={askVoice.isPending}
+              <button onClick={() => askVoice.mutate({ which: 'all', include: false })} disabled={askVoice.isPending || !speech}
                 title="Make new clips for every line shown, except approved ones">
                 Redo all shown…
               </button>
@@ -232,6 +233,7 @@ export default function GenerateBar({ projectId, filters, scope, counts, onBrief
       {st && !usesDirections && (
         <p className="muted small">{st.engine_label} ignores directions, so there is nothing to direct. Choose the directable voice above to direct lines.</p>
       )}
+      {!speech && <p className="warn small">The speech models aren't set up yet, so nothing can be voiced. The opening page shows what's missing.</p>}
       {confirm}
       {error && <ErrorNote error={error} />}
     </div>

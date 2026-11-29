@@ -656,3 +656,17 @@ button.danger { color: var(--bad-fg); border-color: var(--bad-fg); }
 /* --- The engine, chosen where voicing happens ------------------------------------ */
 .engine-pick { display: flex; align-items: baseline; gap: 6px 12px; flex-wrap: wrap; margin-bottom: 8px; }
 .engine-pick select { max-width: 320px; }
+
+/* --- Getting ready, and a first scene ---------------------------------------------- */
+.readiness { margin-bottom: 16px; }
+.readiness.cannot { border-color: var(--bad-fg); }
+.readiness.slow { border-color: var(--stale); }
+.readiness h2 { margin-top: 0; }
+.readiness .check-list { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.readiness .check-list li { display: flex; gap: 8px; align-items: flex-start; }
+.readiness .check-list .mark { width: 14px; flex: none; text-align: center; font-weight: 700; }
+.readiness .warn-text { color: var(--stale-fg); }
+.readiness .log { max-height: 180px; overflow: auto; background: var(--bg); padding: 8px; border-radius: 6px; white-space: pre-wrap; }
+.first-scenes ul { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.first-scene { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; }
+.first-scene p { margin: 2px 0 0; }

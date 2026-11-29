@@ -31,6 +31,7 @@ class Project(SQLModel, table=True):
     # Which rule for "out of date" the saved statuses follow (state.STATE_VERSION).
     # 0 in databases from before it existed, so they are brought up to date.
     state_version: int = 0
+    first_scene: Optional[str] = None       # the scene chosen to start with; "" when that was put off
     created_at: datetime = Field(default_factory=now)
 
 
@@ -67,6 +68,9 @@ class Scene(SQLModel, table=True):
     notes: Optional[str] = None
     notes_source: Optional[str] = None
     context: Optional[str] = None           # a person's account of where the scene sits in the story
+    # Its place in the order play reaches labels from `start` (renpy/rvc_flow.py);
+    # None when the walk didn't reach it or couldn't run.
+    story_order: Optional[int] = None
 
 
 class Character(SQLModel, table=True):

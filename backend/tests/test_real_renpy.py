@@ -20,7 +20,7 @@ from sqlmodel import select
 from conftest import wav_bytes
 from voicecreator import audio, db, state
 from voicecreator.models import Line, Project, Take, Voice, VoiceRule, VoiceVersion
-from voicecreator.renpy import detect, hook
+from voicecreator.renpy import detect, extract, hook
 
 ENGINE = os.environ.get("RVC_TEST_RENPY")
 pytestmark = pytest.mark.skipif(not ENGINE, reason="set RVC_TEST_RENPY to a Ren'Py SDK or game folder")
@@ -158,3 +158,44 @@ def test_install_pack_and_update_on_real_renpy(tmp_path, monkeypatch):
     assert not (game / "game" / hook.HOOK_NAME).exists()
     assert not list((game / "game" / "voice").glob("*.ogg"))
     db.forget(pid)
+
+
+FLOW = """define m = Character("Mira")
+
+label extras:
+    "A bonus scene: first in the file, never reached in play."
+    return
+
+label start:
+    call prologue
+    jump chapter_one
+
+label prologue:
+    "Long ago."
+    return
+
+label chapter_one:
+    m "Here we go."
+    menu:
+        "Left":
+            jump left_path
+        "Right":
+            jump right_path
+
+label right_path:
+    m "Right it is."
+    return
+
+label left_path:
+    m "Left it is."
+    return
+"""
+
+
+def test_the_story_walk_follows_play_order(tmp_path):
+    """Calls first, then on; every menu choice in turn; never what play can't reach."""
+    game = make_game(tmp_path / "flow_game")
+    (game / "game" / "script.rpy").write_text(FLOW, encoding="utf-8")
+    info = detect.detect(str(game))
+    order, note = extract.run_story_walk(game, info["python"], info["launcher"], tmp_path / "order.txt")
+    assert order == ["start", "prologue", "chapter_one", "left_path", "right_path"], note

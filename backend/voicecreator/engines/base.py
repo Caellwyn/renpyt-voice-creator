@@ -15,6 +15,19 @@ class WorkerError(RuntimeError):
     pass
 
 
+def explain(error: str) -> str:
+    """Put what a few common engine failures mean in front of the error itself."""
+    low = error.lower()
+    if "out of memory" in low:
+        return ("The graphics card ran out of memory. Close other programs that use it (games, other AI tools), "
+                "or lower Lines voiced at once in Settings.\n" + error)
+    if any(s in low for s in ("no nvidia driver", "cuda is not available", "not compiled with cuda",
+                              "found no nvidia", "no cuda gpus")):
+        return ("No NVIDIA graphics card or driver could be used. The speech engines need an NVIDIA card "
+                "with an up-to-date driver.\n" + error)
+    return error
+
+
 class WorkerProcess:
     def __init__(self, python: str, script: str):
         if not Path(python).is_file():
@@ -57,7 +70,7 @@ class WorkerProcess:
             reply = self._read()
             self.loaded = reply.get("loaded")
         if not reply.get("ok"):
-            raise WorkerError(reply.get("error") or "The engine failed without saying why.")
+            raise WorkerError(explain(reply.get("error") or "The engine failed without saying why."))
         return reply
 
     def close(self):

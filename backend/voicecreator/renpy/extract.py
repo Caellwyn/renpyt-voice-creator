@@ -22,6 +22,7 @@ from pathlib import Path
 TAB_NAME = "dialogue.tab"
 TIMEOUT_SECONDS = 30 * 60
 OWN_EXPORT = Path(__file__).with_name("rvc_dialogue.py")
+STORY_WALK = Path(__file__).with_name("rvc_flow.py")
 
 
 class ExtractionError(RuntimeError):
@@ -93,6 +94,22 @@ def run_dialogue_export(game_path: Path, python: str, launcher: str, dest: Path)
     raise ExtractionError(
         f"Ren'Py's dialogue export failed (exit code {code}) and found {rows} lines.\n{_tail(output)}\n\n"
         f"The app's own export also failed (exit code {own_code}).\n{_tail(own_output)}")
+
+
+def run_story_walk(game_path: Path, python: str, launcher: str, dest: Path) -> tuple[list[str] | None, str]:
+    """The labels in the order play reaches them from `start` (see rvc_flow.py),
+    or None and why not. Only a help for choosing where to start, so a failure
+    is reported, never raised."""
+    dest.unlink(missing_ok=True)
+    try:
+        code, output = _run(game_path, [str(game_path / python), *python_flags(python),
+                                        str(STORY_WALK), str(game_path / launcher), str(dest)])
+    except ExtractionError as exc:
+        return None, str(exc)
+    if code != 0 or not dest.exists():
+        return None, f"exit code {code}\n{_tail(output)}"
+    labels = [line.strip() for line in dest.read_text("utf-8", "replace").splitlines() if line.strip()]
+    return (labels or None), output
 
 
 def read_engine_characters(tab: Path) -> dict[str, dict]:
