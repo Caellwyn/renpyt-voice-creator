@@ -143,14 +143,42 @@ def take_status(line: Line, take: Take, inputs: Inputs) -> str:
     return "flagged" if take.qa_flags not in ("[]", "", None) else "voiced"
 
 
+PACES = ("slow", "normal", "fast")
+
+
+def compose_instruction(direction: str | None, pace: str | None) -> str | None:
+    """What an engine that follows directions is told: the direction, and the
+    pace when it isn't normal. Nothing at all when there is no direction."""
+    if not (direction or "").strip():
+        return None
+    text = direction.strip()
+    if pace in ("slow", "fast"):
+        text += f" Speak at a {pace} pace."
+    return text
+
+
+def split_instruction(instruction: str) -> tuple[str, str]:
+    """The direction and pace an instruction was composed from."""
+    for pace in ("slow", "fast"):
+        tail = f" Speak at a {pace} pace."
+        if instruction.endswith(tail):
+            return instruction[:-len(tail)], pace
+    return instruction, "normal"
+
+
 def instruction_for(annotation: Annotation | None) -> str | None:
     """The instruction an engine is given for a line, from its direction."""
-    if annotation is None or not (annotation.direction or "").strip():
+    if annotation is None:
         return None
-    text = annotation.direction.strip()
-    if annotation.pace in ("slow", "fast"):
-        text += f" Speak at a {annotation.pace} pace."
-    return text
+    return compose_instruction(annotation.direction, annotation.pace)
+
+
+def take_differs(line: Line, take: Take, inputs: Inputs) -> dict:
+    """How a take differs from what the line would be voiced with now: its
+    words, and its direction (only for an engine that follows directions)."""
+    return {"words": take.text_sent != effective_spoken(line),
+            "direction": uses_instructions(take.engine)
+            and (take.instruction_sent or None) != inputs.instruction(line.id)}
 
 
 def current_annotation(session: Session, line_id: int) -> Annotation | None:

@@ -191,7 +191,8 @@ def _record_take(ctx, project_id: str, item: dict, raw: Path, engine: str, cfg: 
         take = Take(line_id=item["line_id"], file="", voice_version_id=item["version_id"], engine=engine,
                     model=ENGINES[engine]["model"], text_sent=item["text"],
                     instruction_sent=item["instruction"], annotation_hash=item["annotation_hash"],
-                    status="candidate", source=source, created_at=now())
+                    status="candidate", source=source, created_at=now(),
+                    lab=json.dumps(item["lab"]) if item.get("lab") else None)
         s.add(take)
         s.flush()
         rel = f"takes/{item['ident']}/t{take.id}.ogg"
@@ -397,10 +398,14 @@ def lab(ctx: jobs.Reporter):
     with db.session(project_id) as s:
         line = s.get(Line, p["line_id"])
         version = s.get(VoiceVersion, p["version_id"])
+        follows = uses_instructions(p["engine"])
+        direction, pace = (p.get("direction") or "").strip(), p.get("pace") or "normal"
         item = {"line_id": line.id, "ident": line.ident, "text": p["text"], "version_id": version.id,
                 "ref_clip": version.ref_clip, "ref_text": version.ref_text,
-                "instruction": (p.get("instruction") or None) if uses_instructions(p["engine"]) else None,
-                "annotation_hash": None}
+                "instruction": state.compose_instruction(direction, pace) if follows else None,
+                "annotation_hash": None,
+                "lab": {"text": p["text"], "direction": direction if follows else "",
+                        "pace": pace if follows else "normal", "engine": p["engine"], "version_id": version.id}}
     n = p.get("count", 1)
     ctx.step(0, n, _starting(p["engine"], ENGINES[p["engine"]]["label"]))
     worker = _load(ctx, p["engine"])

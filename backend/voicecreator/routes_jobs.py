@@ -386,7 +386,8 @@ def edit_scene(project_id: str, label: str, body: SceneBody):
 class LabBody(BaseModel):
     line_id: int
     text: str
-    instruction: str | None = None
+    direction: str | None = None
+    pace: str = "normal"
     engine: str
     version_id: int
     count: int = 2
@@ -401,6 +402,8 @@ def lab(project_id: str, body: LabBody):
         raise HTTPException(400, "Give the line some words to say.")
     if not 1 <= body.count <= 6:
         raise HTTPException(400, "Make between 1 and 6 takes at a time.")
+    if body.pace not in state.PACES:
+        raise HTTPException(400, "Pace is slow, normal or fast.")
     with open_session(project_id) as s:
         found(s.get(Line, body.line_id), "line")
         found(s.get(VoiceVersion, body.version_id), "voice version")
@@ -413,26 +416,67 @@ class PromoteBody(BaseModel):
     keep_settings: bool = True
 
 
+def _take_direction(s, line: Line, direction: str, pace: str):
+    """Make a direction the line's own, as a person's choice, unless it already
+    gives the same instruction. An empty one means "no direction", which the
+    director then leaves alone."""
+    current = state.current_annotation(s, line.id)
+    if state.compose_instruction(direction, pace) != state.instruction_for(current):
+        annotate.set_annotation(s, line, current.emotion if current else None, pace, direction, annotate.HUMAN)
+
+
+def _restore_direction(s, line: Line, take: Take):
+    """Bring back the direction a take was made with, if the line's has changed
+    since: the newest earlier direction that gives the same instruction becomes
+    current again, keeping who wrote it. If none does, what the take heard
+    becomes the line's direction, as a person's choice."""
+    heard = take.instruction_sent or None
+    current = state.current_annotation(s, line.id)
+    if heard == state.instruction_for(current):
+        return
+    for old in s.exec(select(Annotation).where(Annotation.line_id == line.id).order_by(Annotation.id.desc())).all():
+        if old.id != (current.id if current else None) and state.instruction_for(old) == heard:
+            if current is not None:
+                current.is_current = False
+                s.add(current)
+            old.is_current = True
+            s.add(old)
+            return
+    direction, pace = state.split_instruction(heard) if heard else ("", "normal")
+    _take_direction(s, line, direction, pace)
+
+
+def use_take(s, take: Take):
+    """Make a take the one its line uses, so that it counts as up to date where
+    it can. A take tried in the Lab brings the words and direction it was asked
+    for. Any other take brings back the direction it was made with, but never
+    old words: a clip of words the line no longer has is out of date."""
+    line = s.get(Line, take.line_id)
+    lab = json.loads(take.lab) if take.lab else (
+        # Lab takes from before the form was kept: the direction as sent, at normal pace.
+        {"direction": take.instruction_sent or "", "pace": "normal"} if take.source == "lab" else None)
+    if lab is not None:
+        line.spoken_override = None if take.text_sent == line.spoken else take.text_sent
+        s.add(line)
+        if generation.uses_instructions(take.engine):
+            _take_direction(s, line, lab["direction"], lab["pace"])
+    elif generation.uses_instructions(take.engine):
+        _restore_direction(s, line, take)
+    generation.select_take(s, take)
+
+
 @router.post("/takes/{take_id}/promote")
 def promote_take(project_id: str, take_id: int, body: PromoteBody):
-    """Use a lab take for its line. With keep_settings, the wording and direction
-    it was made with become the line's own, so the clip counts as up to date."""
+    """Use a take for its line (see use_take). Without keep_settings, only select it."""
     with open_session(project_id) as s:
         take = found(s.get(Take, take_id), "take")
-        line = s.get(Line, take.line_id)
         if body.keep_settings:
-            line.spoken_override = None if take.text_sent == line.spoken else take.text_sent
-            s.add(line)
-            current = state.current_annotation(s, line.id)
-            if take.instruction_sent and take.instruction_sent != state.instruction_for(current):
-                current = annotate.set_annotation(s, line, current.emotion if current else None, "normal",
-                                                  take.instruction_sent, annotate.HUMAN)
-            if generation.uses_instructions(take.engine):
-                take.annotation_hash = current.hash if current else None
-        generation.select_take(s, take)
+            use_take(s, take)
+        else:
+            generation.select_take(s, take)
         s.commit()
-        state.recompute_lines(s, [line.id])
-        return {"ok": True, "line_id": line.id}
+        state.recompute_lines(s, [take.line_id])
+        return {"ok": True, "line_id": take.line_id}
 
 
 # --- Checks and review ---------------------------------------------------------------
@@ -476,7 +520,7 @@ def take_action(project_id: str, take_id: int, action: str):
             take.status, take.approved = "rejected", False
         elif action == "approve":
             if take.status != "selected":
-                generation.select_take(s, take)
+                use_take(s, take)
             take.approved = True
         elif action == "unapprove":
             take.approved = False

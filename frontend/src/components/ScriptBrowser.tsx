@@ -100,7 +100,7 @@ function scopeCounts(files: TreeFile[], scope: Scope): Counts {
   return sum
 }
 
-export default function ScriptBrowser({ projectId }: { projectId: string }) {
+export default function ScriptBrowser({ projectId, openLine }: { projectId: string; openLine?: number }) {
   // Kept while the app is open, so a look at another tab doesn't lose your place.
   const at = `script:${projectId}`
   const [scope, setScope] = useStored<Scope>(`${at}:scope`, {})
@@ -114,6 +114,16 @@ export default function ScriptBrowser({ projectId }: { projectId: string }) {
   const [pickedList, setPicked] = useStored<number[]>(`${at}:picked`, [])
   const picked = useMemo(() => new Set(pickedList), [pickedList])
   const [treeShown, setTreeShown] = useStored(`${at}:tree`, true)
+  const [wideChoice, setWide] = useStored(`${at}:wide`, false)
+
+  // A link to one line (the old Lab tab's) opens it, with room to work on it.
+  useEffect(() => {
+    if (openLine === undefined) return
+    setPicked([])
+    setSelected(openLine)
+    setWide(true)
+    window.history.replaceState(null, '', `#/p/${encodeURIComponent(projectId)}`)
+  }, [openLine, projectId, setPicked, setSelected, setWide])
 
   useEffect(() => {
     const t = setTimeout(() => setQ(search.trim()), 300)
@@ -215,10 +225,13 @@ export default function ScriptBrowser({ projectId }: { projectId: string }) {
     } else if (key === 'retake' && line.status !== 'approved' && line.status !== 'skipped') retake.mutate(line.id)
   }
 
+  // With more room for one line, the tree and the scene's tools fold away.
+  const wide = wideChoice && selected !== null && pickedList.length <= 1
+
   return (
-    <div className="browser">
+    <div className={`browser ${wide ? 'wide' : ''}`}>
       <audio ref={player} hidden />
-      {treeShown
+      {wide ? null : treeShown
         ? <Tree projectId={projectId} files={files} scope={scope} onScope={(s) => { setScope(s); setSelected(null) }}
             onHide={() => setTreeShown(false)} />
         : (
@@ -262,12 +275,23 @@ export default function ScriptBrowser({ projectId }: { projectId: string }) {
           <input type="search" placeholder="Search the text" value={search}
             onChange={(e) => setSearch(e.target.value)} />
         </div>
-        <GenerateBar key={`${scope.file}/${scope.label}`} projectId={projectId} filters={filters} scope={scope} counts={counts}
-          onBrief={() => setBriefOpen(true)} />
-        {scope.file && (
-          <DirectorBrief key={scope.label ?? ''} projectId={projectId} label={scope.label}
-            open={briefOpen} onOpen={setBriefOpen} />
-        )}
+        {wide
+          ? (
+            <p className="muted small folded">
+              Voicing and directing the scene are folded away while the line has more room.{' '}
+              <button className="link" onClick={() => setWide(false)}>Show them</button>
+            </p>
+          )
+          : (
+            <>
+              <GenerateBar key={`${scope.file}/${scope.label}`} projectId={projectId} filters={filters} scope={scope} counts={counts}
+                onBrief={() => setBriefOpen(true)} />
+              {scope.file && (
+                <DirectorBrief key={scope.label ?? ''} projectId={projectId} label={scope.label}
+                  open={briefOpen} onOpen={setBriefOpen} />
+              )}
+            </>
+          )}
         {(takeAction.isError || retake.isError) && (
           <div className="pad-x"><ErrorNote error={takeAction.error ?? retake.error} /></div>
         )}
@@ -280,8 +304,8 @@ export default function ScriptBrowser({ projectId }: { projectId: string }) {
           speakers={speakerInfo} onClear={() => setPicked([])} />
       )}
       {pickedList.length <= 1 && selected !== null && (
-        <LineDetailPanel projectId={projectId} lineId={selected} voices={voices.data?.voices ?? []}
-          speakers={speakerInfo} onClose={() => setSelected(null)} />
+        <LineDetailPanel key={selected} projectId={projectId} lineId={selected} voices={voices.data?.voices ?? []}
+          speakers={speakerInfo} onClose={() => setSelected(null)} wide={wide} onWide={setWide} />
       )}
     </div>
   )

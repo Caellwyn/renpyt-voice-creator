@@ -172,6 +172,9 @@ class Take(SQLModel, table=True):
     status: str = "candidate"               # candidate | selected | rejected
     approved: bool = False
     source: Optional[str] = None
+    # JSON, for a take tried in the Lab: the text, direction, pace, engine and
+    # voice version it was asked for, so using it can make them the line's own.
+    lab: Optional[str] = None
     created_at: datetime = Field(default_factory=now)
 
 

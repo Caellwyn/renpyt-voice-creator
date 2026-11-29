@@ -236,6 +236,8 @@ def take_json(project_id: str, t: Take, line: Line, inputs: state.Inputs) -> dic
         "voice_version_id": t.voice_version_id, "voice_version": inputs.version_label(t.voice_version_id),
         "transcript": t.transcript, "qa_flags": json.loads(t.qa_flags),
         "stale_reasons": state.stale_reasons(line, t, inputs) if t.status == "selected" else [],
+        "differs": state.take_differs(line, t, inputs),
+        "lab": json.loads(t.lab) if t.lab else None,
         "audio": f"/api/projects/{project_id}/takes/{t.id}/audio",
     }
 

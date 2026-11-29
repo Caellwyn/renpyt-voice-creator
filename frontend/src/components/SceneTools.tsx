@@ -76,7 +76,7 @@ export function DirectorBrief({ projectId, label, open, onOpen }: {
         )}
         {!label && <p className="muted small">Choose a scene on the left to say where it sits or to write its notes.</p>}
         <p className="muted small">
-          Who each character is comes from “Who the character is” on the Voices tab.
+          Who each character is comes from each voice’s “Who the character is”, on the Cast tab.
           Changing any of this doesn’t redo directions already written; direct the scene again with “redo” for that.
         </p>
         {(saveStory.isError || saveScene.isError) && <ErrorNote error={saveStory.error ?? saveScene.error} />}
@@ -97,7 +97,10 @@ export function DirectionEditor({ projectId, d }: { projectId: string; d: LineDe
         {d.annotations.length === 0 && <p className="muted">Not directed yet.</p>}
         {d.annotations.map((a) => (
           <div key={a.id} className={a.is_current ? 'annotation' : 'annotation old'}>
-            <p>{a.direction}</p>
+            <p>
+              {a.direction?.trim()
+                || <em className="muted">No direction{a.source === 'edited by hand' ? ' (your choice: the director leaves it alone)' : ''}</em>}
+            </p>
             <p className="muted small">
               {[a.emotion, a.pace && `${a.pace} pace`].filter(Boolean).join(' · ')}
               {' · '}{a.is_current ? 'current' : 'earlier'}, {a.source}

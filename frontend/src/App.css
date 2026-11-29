@@ -636,3 +636,19 @@ button.danger { color: var(--bad-fg); border-color: var(--bad-fg); }
 .play-all { white-space: nowrap; }
 .tbody .trow.playing { box-shadow: inset 3px 0 0 var(--accent); }
 .pad-x { padding: 0 12px; }
+
+/* --- The line panel with more room -------------------------------------------- */
+.detail-top { display: flex; gap: 8px; margin: -2px 28px 6px 0; }
+.browser.wide .detail { width: min(62%, 1040px); }
+.take-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; align-items: start; }
+.variations { margin-top: 18px; padding-top: 4px; border-top: 1px solid var(--border); }
+.variations label { display: flex; flex-direction: column; gap: 3px; margin-bottom: 8px; }
+.variations .row { display: flex; gap: 10px; flex-wrap: wrap; }
+.variations .row select { max-width: 260px; }
+.variations input[type='number'] { width: 60px; }
+.folded { padding: 6px 12px; margin: 0; border-bottom: 1px solid var(--border); }
+/* A narrow list next to the wide panel shows just the line numbers and words. */
+@container (max-width: 440px) {
+  .trow { grid-template-columns: 26px 40px minmax(0, 1fr); }
+  .trow > span:nth-child(3), .trow > span:nth-child(4), .trow > span:nth-child(6) { display: none; }
+}

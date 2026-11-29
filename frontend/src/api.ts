@@ -168,6 +168,10 @@ export type Take = {
   qa_flags: { kind: string; detail: string }[]
   stale_reasons: StaleReason[]
   audio: string
+  /** How it differs from what the line would be voiced with now. */
+  differs: { words: boolean; direction: boolean }
+  /** What it was asked for, when it was tried in the line panel's variations. */
+  lab: { text: string; direction: string; pace: string; engine: string; version_id: number } | null
 }
 
 export type Annotation = {
@@ -444,7 +448,7 @@ export const api = {
   scene: (id: string, label: string) => request<SceneInfo>(`/projects/${enc(id)}/scenes/${enc(label)}`),
   saveScene: (id: string, label: string, changes: { notes?: string; context?: string }) =>
     request<SceneInfo>(`/projects/${enc(id)}/scenes/${enc(label)}`, changes, 'PUT'),
-  lab: (id: string, body: { line_id: number; text: string; instruction: string; engine: string; version_id: number; count: number }) =>
+  lab: (id: string, body: { line_id: number; text: string; direction: string; pace: string; engine: string; version_id: number; count: number }) =>
     request<Job>(`/projects/${enc(id)}/lab`, body),
   promoteTake: (id: string, takeId: number) =>
     request<{ ok: boolean; line_id: number }>(`/projects/${enc(id)}/takes/${takeId}/promote`, { keep_settings: true }),
