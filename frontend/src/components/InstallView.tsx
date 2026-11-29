@@ -26,10 +26,14 @@ export default function InstallView({ projectId }: { projectId: string }) {
             ? <>{s.installed.toLocaleString()} clips are installed in the game now.</>
             : <>Nothing is installed in the game yet.</>}
         </p>
+        <p>
+          Installing only adds files, and <strong>Remove from the game</strong> takes every one of them out again,
+          so try it whenever you like: install a scene, play it in the game, come back and change it.
+        </p>
         <p className="muted small">
-          Installing copies each line's chosen clip to <code>game/voice/</code> in {s.game_path} and adds one
-          small script, <code>rvc_voice_hook.rpy</code>, that plays them. The game's own scripts are not edited.
-          Removing deletes only what was installed from here.
+          It copies each line's chosen clip to <code>game/voice/</code> in {s.game_path} and adds one small script,
+          <code>rvc_voice_hook.rpy</code>, that plays them. The game's own scripts are not edited. Lines with no clip
+          stay silent.
         </p>
         {s.warnings.map((w) => <p key={w} className="warn">{w}</p>)}
         {job ? <JobProgress job={job} /> : (

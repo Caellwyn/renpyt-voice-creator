@@ -12,7 +12,7 @@ export default function DesignPanel({ projectId, voice, ready, beforeRun }: {
 }) {
   const [n, setN] = useState(4)
   const design = useProjectMutation(projectId, () => beforeRun().then(() => api.design(projectId, voice.id, n)))
-  const job = useActiveJob(projectId, (j) => j.type === 'design' && j.title.endsWith(` for ${voice.name}`))
+  const job = useActiveJob(projectId, (j) => j.type === 'design' && j.voice_id === voice.id)
   if (job) return <JobProgress job={job} projectId={projectId} />
   return (
     <span className="design">
@@ -39,7 +39,7 @@ export function Auditions({ projectId, voice, cand, preferLabel }: {
     queryFn: () => api.voiceLabels(projectId, voice.id),
   })
   const run = useProjectMutation(projectId, (l: string) => api.audition(projectId, cand.id, l, 3))
-  const mine = useActiveJob(projectId, (j) => j.type === 'audition' && j.title.startsWith(`Audition ${cand.label} `))
+  const mine = useActiveJob(projectId, (j) => j.type === 'audition' && j.candidate_id === cand.id)
   const any = useActiveJob(projectId, (j) => j.type === 'audition')
   const options = labels.data?.labels ?? []
   const preferred = options.find((o) => o.label === preferLabel)

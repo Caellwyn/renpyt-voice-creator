@@ -121,3 +121,16 @@ def test_queue_runs_jobs_in_order_and_cancels(game):
             break
         time.sleep(0.05)
     assert statuses == ["done", "cancelled", "done"] and seen == [1, 3]
+
+
+def test_jobs_say_what_they_are_about():
+    """Screens find their own job by these, not by a title that a rename changes."""
+    import json
+    from voicecreator import jobs
+    from voicecreator.models import Job
+    about = lambda job_type, params: jobs.job_json(Job(id=1, type=job_type, params=json.dumps(params), title="t"))
+    assert about("synth", {"line_ids": [3, 4]})["line_ids"] == [3, 4]
+    assert "line_ids" not in about("synth", {"line_ids": list(range(30))})       # a whole scene's run
+    assert about("lab", {"line_id": 5})["line_ids"] == [5]
+    assert about("design", {"voice_id": 7, "n": 4})["voice_id"] == 7
+    assert about("audition", {"candidate_id": 9, "line_ids": [1, 2, 3]})["candidate_id"] == 9

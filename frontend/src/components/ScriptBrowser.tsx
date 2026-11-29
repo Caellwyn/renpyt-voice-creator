@@ -284,7 +284,7 @@ export default function ScriptBrowser({ projectId, openLine }: { projectId: stri
           )
           : (
             <>
-              <GenerateBar key={`${scope.file}/${scope.label}`} projectId={projectId} filters={filters} scope={scope} counts={counts}
+              <GenerateBar key={filterKey} projectId={projectId} filters={filters} scope={scope} counts={counts}
                 onBrief={() => setBriefOpen(true)} />
               {scope.file && (
                 <DirectorBrief key={scope.label ?? ''} projectId={projectId} label={scope.label}

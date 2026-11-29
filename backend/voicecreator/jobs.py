@@ -52,6 +52,15 @@ def job_json(job: Job | None, log: bool = False):
            "message": job.message, "title": job.title, "done": job.done, "total": job.total,
            "created_at": iso(job.created_at), "started_at": iso(job.started_at),
            "finished_at": iso(job.finished_at)}
+    # What it is about, so a screen can find its own job without reading titles:
+    # the voice or candidate, and the lines when there are only a few.
+    params = json.loads(job.params or "{}")
+    for key in ("voice_id", "candidate_id"):
+        if key in params:
+            out[key] = params[key]
+    lines = params.get("line_ids") or ([params["line_id"]] if "line_id" in params else [])
+    if 0 < len(lines) <= 20:
+        out["line_ids"] = lines
     if log:
         out["log"] = job.log
     return out

@@ -16,6 +16,10 @@ export type Job = {
   started_at: string | null
   finished_at: string | null
   log?: string
+  /** What the job is about, when it is about one voice, candidate or a few lines. */
+  voice_id?: number
+  candidate_id?: number
+  line_ids?: number[]
 }
 
 export const isActive = (job: Job | null | undefined) =>

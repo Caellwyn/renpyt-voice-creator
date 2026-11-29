@@ -194,7 +194,8 @@ function Variations({ projectId, d, voices, engines, form, onForm }: {
     line_id: d.id, text: form.text, direction: form.direction, pace: form.pace, engine: form.engine,
     version_id: Number(form.versionId), count: form.count,
   }))
-  const job = useActiveJob(projectId, (j) => j.type === 'lab')
+  const job = useActiveJob(projectId, (j) => j.type === 'lab' && !!j.line_ids?.includes(d.id))
+  const busy = useActiveJob(projectId, (j) => j.type === 'lab')
   const follows = engines[form.engine]?.capabilities.includes('instruct')
   const versions = voices.flatMap((v) => v.versions.map((ver) => ({ ver, voice: v })))
   return (
@@ -242,7 +243,7 @@ function Variations({ projectId, d, voices, engines, form, onForm }: {
       {versions.length === 0 && <p className="error small">No voice has a reference clip yet. Give one a clip on the Cast tab.</p>}
       <div className="actions">
         <button className="primary" onClick={() => run.mutate(undefined)}
-          disabled={!form.versionId || !form.text.trim() || run.isPending || !!job}>
+          disabled={!form.versionId || !form.text.trim() || run.isPending || !!busy}>
           Make takes
         </button>
         <input type="number" min={1} max={6} value={form.count} aria-label="How many takes"
@@ -264,7 +265,8 @@ export default function LineDetailPanel({ projectId, lineId, voices, speakers, o
   const generate = useProjectMutation(projectId, () => api.generate(projectId, { filter: { line_ids: [lineId] }, which: 'all', check: false }))
   const skip = useProjectMutation(projectId, (s: boolean) => api.updateLine(projectId, lineId, { skip: s }))
   const clear = useProjectMutation(projectId, () => api.deleteUnusedTakes(projectId, lineId))
-  const working = useActiveJob(projectId, (j) => j.type === 'synth')
+  // Only this line's own job: Cancel here must never stop a whole scene's voicing.
+  const working = useActiveJob(projectId, (j) => j.type === 'synth' && !!j.line_ids?.includes(lineId))
   const [form, setForm] = useState<Form | null>(null)
   const d = detail.data
   const engines: Engines = info.data?.engines ?? {}
