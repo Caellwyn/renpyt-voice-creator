@@ -39,6 +39,20 @@ def line_ids(project_id: str, flt: LineFilter = Depends(_filter), offset: int = 
         return {"total": total, "ids": list(ids)}
 
 
+class LineIdsBody(BaseModel):
+    line_ids: list[int]
+
+
+@router.post("/lines/speakers")
+def speakers_of(project_id: str, body: LineIdsBody):
+    """Who speaks the chosen lines, so a voice picker can offer their voices first."""
+    if len(body.line_ids) > MOST:
+        raise HTTPException(400, f"Choose at most {MOST:,} lines at a time.")
+    with open_session(project_id) as s:
+        who = s.exec(select(Line.who).where(Line.id.in_(body.line_ids)).distinct().order_by(Line.who)).all()
+    return {"who": list(who)}
+
+
 class BulkBody(BaseModel):
     line_ids: list[int]
     action: str

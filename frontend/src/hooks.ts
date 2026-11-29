@@ -81,6 +81,14 @@ export function remember(key: string, value: unknown) {
   } catch { /* storage is blocked or full; the in-memory copy still works */ }
 }
 
+/** Go to the Cast tab, open on one character with one of their voices selected. */
+export function openInCast(projectId: string, who: string, voiceId: number) {
+  remember(`cast:${projectId}:selected`, who)
+  remember(`cast:${projectId}:voice`, voiceId)
+  remember(`cast:${projectId}:unused`, null)
+  window.location.hash = `#/p/${encodeURIComponent(projectId)}/cast`
+}
+
 /** useState that survives the component being taken off screen. */
 export function useStored<T>(key: string, initial: T): [T, (value: T) => void] {
   const [value, setValue] = useState<T>(() => recall(key, initial))

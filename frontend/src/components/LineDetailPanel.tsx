@@ -3,9 +3,11 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from '../api'
 import type { LineDetail, Speaker, Take, Voice } from '../api'
 import { formatDate, speakerName } from '../format'
-import { useActiveJob, useProjectMutation } from '../hooks'
+import { openInCast, useActiveJob, useProjectMutation } from '../hooks'
 import { CancelJob, ErrorNote, StatusChip } from './bits'
 import { DirectionEditor } from './SceneTools'
+import { NewVoiceInline, VoiceOptions } from './VoiceSelect'
+import type { MadeVoice } from './VoiceSelect'
 
 type Props = {
   projectId: string
@@ -16,8 +18,13 @@ type Props = {
 }
 
 /** Who voices this one line. The cast decides by default; choosing here makes
- *  a rule for just this line, which wins over every wider rule. */
-function LineVoice({ projectId, d, voices }: { projectId: string; d: LineDetail; voices: Voice[] }) {
+ *  a rule for just this line, which wins over every wider rule. The speaker's
+ *  own voices are offered first, and a new one can be made for them here. */
+function LineVoice({ projectId, d, voices, roster, title }: {
+  projectId: string; d: LineDetail; voices: Voice[]; roster?: number[]; title: string
+}) {
+  const [creating, setCreating] = useState(false)
+  const [made, setMade] = useState<MadeVoice | null>(null)
   const own = d.own_rule
   const rule = { who: d.who, scope: 'lines' as const, file: d.file, first_line: d.line_no, last_line: d.line_no }
   const set = useProjectMutation(projectId, (v: { voice: string; thought: boolean }) =>
@@ -26,17 +33,38 @@ function LineVoice({ projectId, d, voices }: { projectId: string; d: LineDetail;
       : api.saveRule(projectId, { ...rule, voice_id: v.voice === 'nobody' ? null : Number(v.voice), thought: v.thought }))
   const value = !own ? '' : own.voice_id === null ? 'nobody' : String(own.voice_id)
   const castVoice = voices.find((v) => v.id === d.voice_id)?.name
+  const thought = own?.thought ?? d.who === ''
   return (
     <div className="line-voice">
       <label className="small">
         Voiced by
-        <select value={value} disabled={set.isPending}
-          onChange={(e) => set.mutate({ voice: e.target.value, thought: own?.thought ?? d.who === '' })}>
+        <select value={creating ? 'new' : value} disabled={set.isPending}
+          onChange={(e) => {
+            if (e.target.value === 'new') { setCreating(true); return }
+            setCreating(false)
+            set.mutate({ voice: e.target.value, thought })
+          }}>
           <option value="">{own ? 'Whoever the cast says' : `${castVoice ?? 'Nobody yet'} (from the cast)`}</option>
-          {voices.map((v) => <option key={v.id} value={v.id}>{v.name}{own ? '' : ' (this line only)'}</option>)}
+          <VoiceOptions voices={voices} roster={roster} suffix={own ? '' : ' (this line only)'} />
           <option value="nobody">Nobody (leave this line silent)</option>
+          <option value="new">New voice for {title}…</option>
         </select>
       </label>
+      {creating && (
+        <NewVoiceInline projectId={projectId} who={d.who} title={title} onCancel={() => setCreating(false)}
+          onMade={(v) => {
+            setCreating(false)
+            setMade(v)
+            // A character's first voice speaks all their lines already; a later one is for this line.
+            if (!v.assigned) set.mutate({ voice: String(v.id), thought })
+          }} />
+      )}
+      {made && (
+        <p className="small">
+          Made {made.name}{made.assigned ? `, ${title}’s voice everywhere` : ' for this line'}. It needs a reference clip
+          before it can speak: <button className="link" onClick={() => openInCast(projectId, d.who, made.id)}>set it up on the Cast tab</button>.
+        </p>
+      )}
       {own && d.who === '' && own.voice_id !== null && (
         <label className="check small">
           <input type="checkbox" checked={own.thought} disabled={set.isPending}
@@ -153,7 +181,8 @@ export default function LineDetailPanel({ projectId, lineId, voices, speakers, o
             {d.who && <span className="muted"> ({d.who})</span>}
             {d.thought && <span className="muted"> · inner thought</span>}
           </p>
-          <LineVoice key={`${d.id}/${d.own_rule?.id ?? 0}`} projectId={projectId} d={d} voices={voices} />
+          <LineVoice key={d.id} projectId={projectId} d={d} voices={voices}
+            roster={speakers[d.who]?.roster} title={d.who === '' ? 'narration' : speakers[d.who]?.display_name ?? d.who} />
           <blockquote>{d.text}</blockquote>
           {!d.skip_reason && <SpokenText key={d.spoken} projectId={projectId} d={d} />}
           {d.emphasis.length > 0 && (

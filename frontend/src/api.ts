@@ -366,6 +366,8 @@ export const api = {
   line: (id: string, lineId: number) => request<LineDetail>(`/projects/${enc(id)}/lines/${lineId}`),
   speakers: (id: string, label?: string) =>
     request<{ speakers: Speaker[] }>(`/projects/${enc(id)}/speakers${label ? `?label=${enc(label)}` : ''}`),
+  speakersOf: (id: string, lineIds: number[]) =>
+    request<{ who: string[] }>(`/projects/${enc(id)}/lines/speakers`, { line_ids: lineIds }),
   addToRoster: (id: string, body: { who: string; voice_id?: number; name?: string; copy_brief_from?: number }) =>
     request<{ id: number; name: string; assigned: boolean }>(`/projects/${enc(id)}/roster`, body),
   removeFromRoster: (id: string, who: string, voiceId: number) =>

@@ -102,3 +102,9 @@ def test_a_new_voice_can_be_tried_on_its_characters_lines_before_it_has_any(clie
     assert client.post(f"{b}/candidates/{cand['id']}/audition", json={"label": "home"}).status_code == 200
     home_q = [l["id"] for l in client.get(f"{b}/lines", params={"label": "home", "who": "q"}).json()["lines"]]
     assert queued == [("audition", {"candidate_id": cand["id"], "line_ids": home_q})]
+
+
+def test_the_speakers_of_chosen_lines(client):
+    b = client.base
+    ids = client.get(f"{b}/line-ids", params={"label": "home"}).json()["ids"]
+    assert client.post(f"{b}/lines/speakers", json={"line_ids": ids}).json()["who"] == ["", "q"]

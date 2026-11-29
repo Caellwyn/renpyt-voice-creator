@@ -185,7 +185,7 @@ export default function ScriptBrowser({ projectId }: { projectId: string }) {
       </section>
       {pickedList.length > 1 && (
         <BulkPanel projectId={projectId} ids={pickedList} voices={voices.data?.voices ?? []}
-          onClear={() => setPicked([])} />
+          speakers={speakerInfo} onClear={() => setPicked([])} />
       )}
       {pickedList.length <= 1 && selected !== null && (
         <LineDetailPanel projectId={projectId} lineId={selected} voices={voices.data?.voices ?? []}

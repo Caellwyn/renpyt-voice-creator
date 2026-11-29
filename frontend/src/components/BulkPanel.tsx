@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api'
-import type { BulkAction, GeneratePlan, Voice } from '../api'
-import { useActiveJob, useProjectMutation } from '../hooks'
+import type { BulkAction, GeneratePlan, Speaker, Voice } from '../api'
+import { openInCast, useActiveJob, useProjectMutation } from '../hooks'
 import { CancelJob, ErrorNote } from './bits'
+import { NewVoiceInline, VoiceOptions } from './VoiceSelect'
+import type { MadeVoice } from './VoiceSelect'
 
 /** Voicing this many lines or more at once counts as a voicing run, which
  *  Whisper checks afterwards. Fewer are retries the person will listen to. */
@@ -23,6 +25,7 @@ type Props = {
   projectId: string
   ids: number[]
   voices: Voice[]
+  speakers: Record<string, Speaker>
   onClear: () => void
 }
 
@@ -32,11 +35,18 @@ function plural(n: number, one: string, many = `${one}s`) {
 
 /** What can be done to many lines at once. Shown in place of the line panel
  *  while more than one line is selected. */
-export default function BulkPanel({ projectId, ids, voices, onClear }: Props) {
+export default function BulkPanel({ projectId, ids, voices, speakers, onClear }: Props) {
   const [voice, setVoice] = useState('')
   const [thought, setThought] = useState<boolean | null>(null)
   const [said, setSaid] = useState<string | null>(null)
+  const [made, setMade] = useState<MadeVoice | null>(null)
   const rules = useQuery({ queryKey: ['p', projectId, 'rules'], queryFn: () => api.rules(projectId) })
+  // Who speaks the chosen lines: their own voices are offered first.
+  const whoQuery = useQuery({ queryKey: ['p', projectId, 'speakers-of', ids], queryFn: () => api.speakersOf(projectId, ids) })
+  const who = whoQuery.data?.who ?? []
+  const roster = [...new Set(who.flatMap((w) => speakers[w]?.roster ?? []))]
+  const only = who.length === 1 ? who[0] : null
+  const onlyTitle = only === null ? '' : only === '' ? 'narration' : speakers[only]?.display_name ?? only
   // Narration given to the voice that reads all narration is a narrator, not a thought.
   const narrator = rules.data?.rules.find((r) => r.who === '' && r.scope === 'global')?.voice_id ?? null
   const isThought = thought ?? (voice !== '' && voice !== 'cast' && voice !== 'nobody' && Number(voice) !== narrator)
@@ -78,21 +88,32 @@ export default function BulkPanel({ projectId, ids, voices, onClear }: Props) {
       <div className="line-voice">
         <label className="small">
           Voiced by
-          <select value={voice} disabled={busy} onChange={(e) => { setVoice(e.target.value); setThought(null) }}>
+          <select value={voice} disabled={busy} onChange={(e) => { setVoice(e.target.value); setThought(null); setMade(null) }}>
             <option value="">Choose…</option>
             <option value="cast">Whoever the cast says (undo line-by-line choices)</option>
-            {voices.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+            <VoiceOptions voices={voices} roster={roster} />
             <option value="nobody">Nobody (leave them silent)</option>
+            {only !== null && <option value="new">New voice for {onlyTitle}…</option>}
           </select>
         </label>
-        {voice !== '' && voice !== 'cast' && voice !== 'nobody' && (
+        {voice === 'new' && only !== null && (
+          <NewVoiceInline projectId={projectId} who={only} title={onlyTitle} onCancel={() => setVoice('')}
+            onMade={(v) => { setMade(v); setVoice(String(v.id)) }} />
+        )}
+        {made && (
+          <p className="small">
+            Made {made.name}. Apply it to these lines below, then give it a reference clip on
+            the <button className="link" onClick={() => openInCast(projectId, only ?? '', made.id)}>Cast tab</button>.
+          </p>
+        )}
+        {voice !== '' && voice !== 'new' && voice !== 'cast' && voice !== 'nobody' && (
           <label className="check small">
             <input type="checkbox" checked={isThought} disabled={busy} onChange={(e) => setThought(e.target.checked)} />
             Narration among them is this character’s inner thought
           </label>
         )}
         <div className="actions">
-          <button className="primary" disabled={busy || voice === ''}
+          <button className="primary" disabled={busy || voice === '' || voice === 'new'}
             onClick={() => run('voice', { voice, thought: isThought })}>
             Apply to {plural(ids.length, 'line')}
           </button>
