@@ -118,6 +118,12 @@ class VoiceCandidate(SQLModel, table=True):
     created_at: datetime = Field(default_factory=now)
 
 
+class CastVoice(SQLModel, table=True):
+    """A voice on a character's roster: one they may speak with (roster.py)."""
+    who: str = Field(primary_key=True)          # as in VoiceRule; "" is narration
+    voice_id: int = Field(primary_key=True, foreign_key="voice.id")
+
+
 class VoiceRule(SQLModel, table=True):
     """Gives a character's lines to a voice within a scope. The most specific
     scope wins: lines, then label, then file, then global."""

@@ -4,8 +4,9 @@ A local web app for adding AI voice-over to Ren'Py games without editing the gam
 
 ## Layout
 - `backend/`: Python 3.12, FastAPI, managed with uv. Package `voicecreator`:
-  - `models.py`, `db.py`: the per-project SQLite database. Each project is a folder under `%USERPROFILE%\RenpyVoiceProjects` (or `RVC_PROJECTS_DIR`), and the folder name is its ID. New columns are added to old databases automatically; nothing else is migrated.
+  - `models.py`, `db.py`: the per-project SQLite database. Each project is a folder under `%USERPROFILE%\RenpyVoiceProjects` (or `RVC_PROJECTS_DIR`), and the folder name is its ID. New tables and columns are added to old databases automatically, and `db.engine_for` runs a few small fixes on opening (approved statuses, statuses saved under an older out-of-date rule, rosters filled from rules); nothing else is migrated.
   - `state.py`: the only place voice rules are resolved and takes are judged out of date. It writes the derived columns `Line.voice_id`, `Line.thought` and `Line.status`. Call `state.recompute` after changing rules or voice versions, and `state.recompute_lines` after changing a line's takes or direction. An approved take stays approved whatever changes. Switching the project's engine changes only new takes: a clip keeps whichever engine made it. When this rule changes, raise `state.STATE_VERSION` so saved statuses are worked out again on opening.
+  - `roster.py`: each character's roster, the voices pickers offer them first. Rules never read it; every voice a rule gives a character is kept on their roster, so it can't come off while lines use it.
   - `textrules.py`: pronunciations and skip rules. It writes `Line.spoken` and `Line.skip_reason`; call `textrules.apply` after changing them.
   - `renpy/`: game detection, extraction (`extract.py`, plus `rvc_dialogue.py`, which runs inside older games' Ren'Py), text cleanup, and `hook.py` (install, remove, voice pack).
   - `jobs.py`: the job queue. `enqueue` is for GPU work and runs one job at a time; `start` is for work that doesn't need the GPU. A job writes its own log with `ctx.log`; each clip's timing goes there.

@@ -73,6 +73,7 @@ def engine_for(project_id: str, create: bool = False):
     _add_missing_columns(engine)
     _settle_approved(engine)
     _refresh_statuses(engine)
+    _fill_rosters(engine)
     _engines[project_id] = engine
     return engine
 
@@ -117,6 +118,13 @@ def _refresh_statuses(engine):
         project.state_version = state.STATE_VERSION
         s.add(project)
         s.commit()
+
+
+def _fill_rosters(engine):
+    """Rosters came after rules: put every voice a rule uses on that character's roster."""
+    from . import roster
+    with engine.begin() as conn:
+        roster.fill(conn)
 
 
 @contextmanager

@@ -11,8 +11,8 @@ from pydantic import BaseModel
 from sqlalchemy import func
 from sqlmodel import Session, select
 
-from . import db, state
-from .models import (Character, Line, Take, Voice, VoiceCandidate, VoiceRule,
+from . import db, roster, state
+from .models import (CastVoice, Character, Line, Take, Voice, VoiceCandidate, VoiceRule,
                      VoiceVersion, now)
 from .web import found, iso, open_session, project_file
 
@@ -27,19 +27,23 @@ def voice_slug(name: str) -> str:
 # --- Cast -------------------------------------------------------------------
 
 @router.get("/speakers")
-def speakers(project_id: str):
-    """Everyone who speaks, with line counts and the voices their lines resolve to."""
+def speakers(project_id: str, label: str | None = None):
+    """Everyone who speaks, with line counts, the voices their lines resolve
+    to, and the voices on their roster. With a label, only who speaks in that
+    scene, counted there."""
+    cond = [ACTIVE] + ([Line.label == label] if label else [])
     with open_session(project_id) as s:
         chars = {c.who: c for c in s.exec(select(Character)).all()}
         rows = s.exec(select(Line.who, Line.voice_id, func.count(),
                              func.sum(func.iif(Line.skip_reason.is_(None), 1, 0)))
-                      .where(ACTIVE).group_by(Line.who, Line.voice_id)).all()
+                      .where(*cond).group_by(Line.who, Line.voice_id)).all()
+        rosters = roster.by_character(s)
     out = {}
     for who, voice_id, n, speakable in rows:
         c = chars.get(who)
         item = out.setdefault(who, {"who": who, "display_name": c.display_name if c else None,
                                     "color": c.color if c else None, "lines": 0, "speakable": 0,
-                                    "unassigned": 0, "voices": {}})
+                                    "unassigned": 0, "voices": {}, "roster": rosters.get(who, [])})
         item["lines"] += n
         item["speakable"] += speakable
         if voice_id is None:
@@ -151,6 +155,7 @@ def create_rule(project_id: str, body: RuleBody):
         for k, v in data.items():
             setattr(rule, k, v)
         s.add(rule)
+        roster.add(s, rule.who, rule.voice_id)
         s.commit()
         state.recompute(s)
         return rule_json(rule)
@@ -163,6 +168,7 @@ def update_rule(project_id: str, rule_id: int, body: RuleBody):
         for k, v in clean_rule(s, body).items():
             setattr(rule, k, v)
         s.add(rule)
+        roster.add(s, rule.who, rule.voice_id)
         s.commit()
         state.recompute(s)
         return rule_json(rule)
@@ -248,6 +254,7 @@ def voices(project_id: str):
                                            .group_by(Take.voice_version_id)).all())
         rules = s.exec(select(VoiceRule)).all()
         candidates = s.exec(select(VoiceCandidate).order_by(VoiceCandidate.id.desc())).all()
+        casts = roster.by_voice(s)
         out = []
         for v in s.exec(select(Voice).order_by(Voice.name)).all():
             versions = s.exec(select(VoiceVersion).where(VoiceVersion.voice_id == v.id)
@@ -256,6 +263,7 @@ def voices(project_id: str):
                 "id": v.id, "name": v.name, "description": v.description,
                 "annotator_brief": v.annotator_brief, "notes": v.notes, "ref_text": v.ref_text,
                 "speakable_lines": lines_by_voice.get(v.id, 0),
+                "cast": casts.get(v.id, []),
                 "rules": [rule_json(r) for r in rules if r.voice_id == v.id],
                 "candidates": [candidate_json(project_id, c, v.name, versions)
                                for c in candidates if c.voice_id == v.id],
@@ -272,17 +280,89 @@ def voices(project_id: str):
     return {"voices": out}
 
 
+def new_voice(s: Session, name: str | None, **fields) -> Voice:
+    name = voice_slug(name or "")
+    if s.exec(select(Voice).where(Voice.name == name)).first():
+        raise HTTPException(400, f"There is already a voice called {name}.")
+    voice = Voice(name=name, **fields)
+    s.add(voice)
+    s.flush()
+    return voice
+
+
 @router.post("/voices")
 def create_voice(project_id: str, body: VoiceBody):
-    name = voice_slug(body.name or "")
     with open_session(project_id) as s:
-        if s.exec(select(Voice).where(Voice.name == name)).first():
-            raise HTTPException(400, f"There is already a voice called {name}.")
-        voice = Voice(name=name, description=body.description, annotator_brief=body.annotator_brief,
-                      notes=body.notes, ref_text=body.ref_text)
-        s.add(voice)
+        voice = new_voice(s, body.name, description=body.description, annotator_brief=body.annotator_brief,
+                          notes=body.notes, ref_text=body.ref_text)
         s.commit()
         return {"id": voice.id, "name": voice.name}
+
+
+# --- Rosters ----------------------------------------------------------------
+
+class RosterBody(BaseModel):
+    who: str = ""                       # "" is narration, so it travels in the body, not the path
+    voice_id: int | None = None         # put this voice on the roster,
+    name: str | None = None             # or make a new voice with this name for them
+    copy_brief_from: int | None = None  # start the new voice's "who the character is" from this one's
+
+
+def where_rule(r: VoiceRule) -> str:
+    if r.scope == "global":
+        return "everywhere"
+    if r.scope == "file":
+        return f"in {r.file}"
+    if r.scope == "label":
+        return f"in {r.label}"
+    if r.first_line == r.last_line:
+        return f"at {r.file}, line {r.first_line}"
+    return f"in {r.file}, lines {r.first_line}–{r.last_line}"
+
+
+@router.post("/roster")
+def add_to_roster(project_id: str, body: RosterBody):
+    """Give a character a voice to speak with: one that exists, or a new one
+    made for them. A character's first voice becomes their voice everywhere."""
+    with open_session(project_id) as s:
+        if body.voice_id is not None:
+            voice = found(s.get(Voice, body.voice_id), "voice")
+        else:
+            if not (body.name or "").strip():
+                raise HTTPException(400, "Give the new voice a name.")
+            brief = None
+            if body.copy_brief_from is not None:
+                brief = found(s.get(Voice, body.copy_brief_from), "voice").annotator_brief
+            voice = new_voice(s, body.name, annotator_brief=brief)
+        roster.add(s, body.who, voice.id)
+        has_global = s.exec(select(VoiceRule).where(
+            VoiceRule.who == body.who, VoiceRule.scope == "global")).first()
+        assigned = has_global is None
+        if assigned:
+            s.add(VoiceRule(who=body.who, voice_id=voice.id, scope="global"))
+        s.commit()
+        if assigned:
+            state.recompute(s)
+        return {"id": voice.id, "name": voice.name, "assigned": assigned}
+
+
+@router.delete("/roster")
+def remove_from_roster(project_id: str, who: str, voice_id: int):
+    """Take a voice off a character's roster. Refused while any of their lines
+    still get it, since every voice a rule uses stays on the roster."""
+    with open_session(project_id) as s:
+        uses = sorted(s.exec(select(VoiceRule).where(
+            VoiceRule.who == who, VoiceRule.voice_id == voice_id)).all(), key=state._rule_order)
+        if uses:
+            places = "; ".join(where_rule(r) for r in uses[:5])
+            more = f", and {len(uses) - 5} more" if len(uses) > 5 else ""
+            raise HTTPException(409, f"Their lines still use this voice ({places}{more}). "
+                                     "Give those lines another voice first.")
+        row = s.get(CastVoice, (who, voice_id))
+        if row is not None:
+            s.delete(row)
+            s.commit()
+    return {"ok": True}
 
 
 @router.patch("/voices/{voice_id}")
@@ -312,7 +392,7 @@ def delete_voice(project_id: str, voice_id: int):
         if used:
             raise HTTPException(400, f"{used} clips were made with this voice, so it can't be deleted. "
                                      "Remove its rules instead to stop using it.")
-        for model in (VoiceRule, VoiceCandidate, VoiceVersion):
+        for model in (CastVoice, VoiceRule, VoiceCandidate, VoiceVersion):
             for row in s.exec(select(model).where(model.voice_id == voice_id)).all():
                 s.delete(row)
         s.flush()

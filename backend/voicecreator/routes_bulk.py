@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from sqlalchemy import func
 from sqlmodel import Session, select
 
-from . import db, state, textrules
+from . import db, roster, state, textrules
 from .linequery import ACTIVE, LineFilter
 from .models import Line, Take, Voice, VoiceRule
 from .web import open_session
@@ -86,6 +86,7 @@ def _rebuild_ranges(s: Session, who: str, file: str, choose: dict[int, tuple[int
             rule = VoiceRule(who=who, scope="lines", file=file, first_line=first, last_line=last,
                              voice_id=voice_id, thought=thought)
             s.add(rule)
+            roster.add(s, who, voice_id)
         keep.add(id(rule))
     for r in rules:
         if id(r) not in keep:

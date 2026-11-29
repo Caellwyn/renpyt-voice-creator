@@ -10,13 +10,13 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
-from sqlalchemy import func
+from sqlalchemy import case, func, or_
 from sqlmodel import select
 
 from . import annotate, db, generation, gpu, jobs, qa, settings, state
 from .engines.registry import ENGINES, uses_instructions
 from .linequery import LineFilter
-from .models import Annotation, Job, Line, Project, Scene, Take, Voice, VoiceCandidate, VoiceVersion, now
+from .models import Annotation, CastVoice, Job, Line, Project, Scene, Take, Voice, VoiceCandidate, VoiceVersion, now
 from .renpy import hook
 from .web import count, found, open_session
 
@@ -234,13 +234,22 @@ class AuditionBody(BaseModel):
     count: int = 3
 
 
+def _roster_of(s, voice_id: int) -> list[str]:
+    return [r.who for r in s.exec(select(CastVoice).where(CastVoice.voice_id == voice_id)).all()]
+
+
 @router.get("/voices/{voice_id}/labels")
 def voice_labels(project_id: str, voice_id: int):
-    """The scenes a voice speaks in, in script order, for choosing audition lines."""
+    """The scenes a voice speaks in, in script order, for choosing audition
+    lines. A voice that speaks nowhere yet, such as a second voice just made
+    for a character, is offered the scenes of the characters it's for."""
+    speakable = [Line.active == True, Line.skip_reason.is_(None)]  # noqa: E712
     with open_session(project_id) as s:
-        rows = s.exec(select(Line.label, func.count(), func.min(Line.order)).where(
-            Line.active == True, Line.voice_id == voice_id, Line.skip_reason.is_(None))  # noqa: E712
-            .group_by(Line.label)).all()
+        query = select(Line.label, func.count(), func.min(Line.order)).group_by(Line.label)
+        rows = s.exec(query.where(*speakable, Line.voice_id == voice_id)).all()
+        cast = _roster_of(s, voice_id)
+        if not rows and cast:
+            rows = s.exec(query.where(*speakable, Line.who.in_(cast))).all()
     return {"labels": [{"label": label, "lines": n} for label, n, _ in sorted(rows, key=lambda r: r[2])]}
 
 
@@ -259,10 +268,15 @@ def audition(project_id: str, candidate_id: int, body: AuditionBody):
                 raise HTTPException(400, "Choose the scene to take audition lines from.")
             # Lines that can be said as written, nearest a sentence in length: long
             # enough to judge the voice, short enough not to wait a minute for each.
+            # The voice's own lines first, then lines of the characters it's for;
+            # narration last, since a voice used for thoughts would get all of it.
+            cast = _roster_of(s, cand.voice_id)
+            ours = Line.voice_id == cand.voice_id
+            first = case((ours, 0), (Line.who != "", 1), else_=2)
             pool = s.exec(select(Line.id, Line.order).where(
-                Line.active == True, Line.voice_id == cand.voice_id, Line.label == body.label,  # noqa: E712
+                Line.active == True, or_(ours, Line.who.in_(cast)), Line.label == body.label,  # noqa: E712
                 Line.skip_reason.is_(None), Line.has_variable == False)  # noqa: E712
-                .order_by(func.abs(func.length(Line.text) - 70)).limit(max(body.count, 1) * 2)).all()
+                .order_by(first, func.abs(func.length(Line.text) - 70)).limit(max(body.count, 1) * 2)).all()
             ids = [i for i, _ in sorted(pool[::2] if len(pool) > body.count else pool, key=lambda r: r[1])][:body.count]
         if not ids:
             raise HTTPException(400, "This voice has no lines in that scene.")
