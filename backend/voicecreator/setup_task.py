@@ -47,18 +47,25 @@ def start_setup() -> dict:
 def setup_status() -> dict:
     """Whether setup is running, how it ended, and the end of what it printed."""
     running = _setup is not None and _setup.poll() is None
-    lines = []
+    text = ""
     try:
         with open(log_path(), "rb") as f:
             f.seek(0, 2)
             f.seek(max(f.tell() - 6000, 0))
-            # Download bars redraw a line with carriage returns: keep each line's last state.
-            lines = [part.split("\r")[-1] for part in f.read().decode("utf-8", "replace").split("\n")]
+            text = f.read().decode("utf-8", "replace")
     except OSError:
         pass
     return {"running": running, "started": _setup is not None,
             "exit_code": None if running or _setup is None else _setup.returncode,
-            "log": [line for line in lines if line.strip()][-12:]}
+            "log": last_lines(text)}
+
+
+def last_lines(text: str, n: int = 12) -> list[str]:
+    """The end of a log as it would look on screen. Download bars redraw their
+    line with carriage returns, so each line keeps only its last state; the
+    line ending itself (\r\n on Windows) is not a redraw."""
+    lines = [line.removesuffix("\r").split("\r")[-1] for line in text.split("\n")]
+    return [line for line in lines if line.strip()][-n:]
 
 
 def start_pull(model: str | None = None) -> dict:

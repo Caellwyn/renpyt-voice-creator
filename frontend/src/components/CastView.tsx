@@ -129,7 +129,7 @@ function NewVoice({ projectId, speaker, from, onMade }: {
       <input value={name} onChange={(e) => setName(e.target.value)} aria-label="Name of the new voice"
         placeholder={from ? `For example, ${from.name}_whisper` : 'Name of the voice'} />
       <button type="submit" className={from ? undefined : 'primary'} disabled={!name.trim() || make.isPending} data-guide="new-voice">
-        New voice for {speakerTitle(speaker)}
+        {make.isPending ? 'Making the voice…' : `New voice for ${speakerTitle(speaker)}`}
       </button>
       {from?.annotator_brief && (
         <label className="check small">

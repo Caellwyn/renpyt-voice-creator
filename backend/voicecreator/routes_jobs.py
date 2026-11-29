@@ -163,6 +163,14 @@ class GenerateBody(BaseModel):
     include_ignoring: bool = False
 
 
+def pace_for(lines_at_once: int) -> float:
+    """How long voicing takes for each second of audio it makes, by how many
+    lines go to the engine in one call. Measured on an 8 GB laptop GPU with the
+    directable engine: one at a time about 3x the audio's length, two about
+    1.85x, four or more about 1.2x."""
+    return {1: 3.0, 2: 1.85, 3: 1.5}.get(int(lines_at_once), 1.2)
+
+
 def ignoring_direction(s, conditions: list) -> list[int]:
     """Lines whose clip was made by an engine that ignores directions, though
     the line has a direction now. Such a clip isn't out of date (a clip keeps
@@ -200,10 +208,7 @@ def generate(project_id: str, body: GenerateBody):
             "uses_directions": directed,
             "ignoring_direction": len(ignoring), "including_ignoring": bool(body.include_ignoring and ignoring),
             "undirected": sum(1 for i in items if not i["instruction"]) if directed else 0,
-            # Measured on an 8 GB laptop GPU: one line at a time takes about three
-            # times the clip's length; several at once, about its length.
-            "estimated_minutes": round(len(items) * seconds
-                                       * (1.2 if settings.load()["generation"]["lines_at_once"] > 1 else 3.0) / 60, 1)}
+            "estimated_minutes": round(len(items) * seconds * pace_for(settings.load()["generation"]["lines_at_once"]) / 60, 1)}
     if body.dry_run or not items:
         return {"plan": plan, "job": None}
     job = jobs.enqueue(project_id, "synth", {"line_ids": [i["line_id"] for i in items], "engine": engine, "check": body.check},

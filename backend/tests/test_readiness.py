@@ -74,3 +74,10 @@ def test_engine_failures_are_explained():
     assert explain("torch.OutOfMemoryError: CUDA out of memory.").startswith("The graphics card ran out of memory")
     assert explain("RuntimeError: Found no NVIDIA driver on your system.").startswith("No NVIDIA graphics card")
     assert explain("ValueError: odd") == "ValueError: odd"
+
+
+def test_the_setup_log_reads_as_it_would_on_screen():
+    """Windows ends lines with \r\n, which once left every line empty."""
+    from voicecreator.setup_task import last_lines
+    log = "The qwen environment is already there.\r\nDownloading x\r 10%\r 55%\r100%\r\nOK      done\r\n"
+    assert last_lines(log) == ["The qwen environment is already there.", "100%", "OK      done"]

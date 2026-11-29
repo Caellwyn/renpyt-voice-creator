@@ -52,7 +52,7 @@ export function NewVoiceInline({ projectId, who, title, onMade, onCancel }: {
     }}>
       <input value={name} onChange={(e) => setName(e.target.value)} placeholder={`Name of ${title}’s new voice`}
         aria-label="Name of the new voice" autoFocus />
-      <button type="submit" disabled={!name.trim() || make.isPending}>Make it</button>
+      <button type="submit" disabled={!name.trim() || make.isPending}>{make.isPending ? 'Making…' : 'Make it'}</button>
       <button type="button" className="link" onClick={onCancel}>Cancel</button>
       {make.isError && <ErrorNote error={make.error} />}
     </form>

@@ -71,6 +71,7 @@ def design(ctx: jobs.Reporter):
             ctx.checkpoint()
             _ensure_candidate_xvec(worker, project_id, cand_id)
         ctx.log(f"Speaker vectors made for {count(len(made_ids), 'candidate')}, so trying them starts straight away.")
+    ctx.update(f"Designed {count(p['n'], 'candidate')} for {name}.")
 
 
 def _project_engine(project_id: str) -> str:

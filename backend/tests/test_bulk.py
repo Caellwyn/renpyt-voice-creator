@@ -215,3 +215,10 @@ def test_the_whisper_check_counts_a_scene_first(client, game):
         s.commit()
     got = client.post(f"{b}/qa", json={"filter": {"label": "long"}, "dry_run": True}).json()
     assert got["clips"] == 1 and got["job"] is None and "whisper" in got
+
+
+def test_the_voicing_estimate_follows_how_many_lines_go_at_once():
+    """Two at a time took 1.84x the audio's length on the 8 GB laptop; the
+    estimate used 1.2x for any number above one."""
+    from voicecreator.routes_jobs import pace_for
+    assert [pace_for(n) for n in (1, 2, 3, 4, 8)] == [3.0, 1.85, 1.5, 1.2, 1.2]

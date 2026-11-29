@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { Fragment, useEffect, useRef } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, isActive, speakable, voiced } from '../api'
 import { ErrorNote, JobProgress, ProgressBar } from '../components/bits'
@@ -108,6 +108,9 @@ export default function ProjectPage({ projectId, tab, arg }: { projectId: string
         <div className="pad-x"><GuideCard projectId={projectId} tab={tab} /></div>
       )}
 
+      {/* Choosing a first scene points Cast and Script at it through their stored
+          state, which they read when they open: they open again when it changes. */}
+      <Fragment key={`first-scene:${p.first_scene ?? ''}`}>
       {tab === 'jobs' ? <JobsView projectId={projectId} />
         : tab === 'settings' ? <SettingsView project={p} />
         : !p.extracted_at
@@ -127,6 +130,7 @@ export default function ProjectPage({ projectId, tab, arg }: { projectId: string
         : tab === 'install' ? <InstallView projectId={projectId} />
           : tab === 'cast' ? <CastView projectId={projectId} />
             : <ScriptBrowser projectId={projectId} openLine={arg && /^\d+$/.test(arg) ? Number(arg) : undefined} />}
+      </Fragment>
     </div>
   )
 }
