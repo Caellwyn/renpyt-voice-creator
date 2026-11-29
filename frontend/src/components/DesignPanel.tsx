@@ -28,8 +28,11 @@ export default function DesignPanel({ projectId, voice, ready, beforeRun }: {
   )
 }
 
-/** Hear a candidate say real lines from a scene of your choosing. */
-export function Auditions({ projectId, voice, cand }: { projectId: string; voice: Voice; cand: Candidate }) {
+/** Hear a candidate say real lines from a scene of your choosing:
+ *  `preferLabel` when the voice has lines there, otherwise its first scene. */
+export function Auditions({ projectId, voice, cand, preferLabel }: {
+  projectId: string; voice: Voice; cand: Candidate; preferLabel?: string
+}) {
   const [label, setLabel] = useState('')
   const labels = useQuery({
     queryKey: ['p', projectId, 'voice-labels', voice.id],
@@ -39,7 +42,8 @@ export function Auditions({ projectId, voice, cand }: { projectId: string; voice
   const mine = useActiveJob(projectId, (j) => j.type === 'audition' && j.title.startsWith(`Audition ${cand.label} `))
   const any = useActiveJob(projectId, (j) => j.type === 'audition')
   const options = labels.data?.labels ?? []
-  const chosen = label || options[0]?.label || ''
+  const preferred = options.find((o) => o.label === preferLabel)
+  const chosen = label || preferred?.label || options[0]?.label || ''
   return (
     <div className="auditions">
       {cand.auditions.map((a) => (
@@ -50,7 +54,7 @@ export function Auditions({ projectId, voice, cand }: { projectId: string; voice
       ))}
       {mine ? <JobProgress job={mine} projectId={projectId} />
         : options.length === 0
-          ? <p className="muted small">Give this voice some lines on the Cast tab to try candidates on real dialogue.</p>
+          ? <p className="muted small">Give this voice to a character to try candidates on their lines.</p>
           : (
             <div className="actions">
               <button onClick={() => run.mutate(chosen)} disabled={!cand.ref_text || run.isPending || !!any}

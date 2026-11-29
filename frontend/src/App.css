@@ -605,3 +605,25 @@ button.link.danger { color: var(--stale-fg, #b42318); }
 .label-table a:hover { text-decoration-color: currentColor; }
 
 button.danger { color: var(--bad-fg); border-color: var(--bad-fg); }
+
+/* --- Cast: characters, their rosters and the voice editor -------------------- */
+.cast-detail.wide { max-width: 1280px; }
+.cast-detail details.earlier { margin: 4px 0; }
+.cast-group { margin: 14px 10px 4px; font-size: 0.8rem; font-weight: 600; color: var(--muted); }
+.cast-row .needs { color: var(--stale-fg); }
+.roster { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.roster-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 170px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  text-align: left;
+}
+.roster-card.on { border-color: var(--accent); background: var(--row-on); }
+.voice-detail.embedded { flex: none; overflow: visible; margin-top: 16px; padding: 12px 0 0; border-top: 1px solid var(--border); }
+.rename { display: inline-flex; gap: 6px; align-items: center; }

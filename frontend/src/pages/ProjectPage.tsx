@@ -14,7 +14,6 @@ import ReviewView from '../components/ReviewView'
 import { DeleteProject, OrphansPanel } from '../components/ProjectExtras'
 import CastView from '../components/CastView'
 import ScriptBrowser from '../components/ScriptBrowser'
-import VoicesView from '../components/VoicesView'
 
 export default function ProjectPage({ projectId, tab, arg }: { projectId: string; tab: Tab; arg: string | null }) {
   const queryClient = useQueryClient()
@@ -119,8 +118,7 @@ export default function ProjectPage({ projectId, tab, arg }: { projectId: string
             </div>
           </div>
         )
-        : tab === 'voices' ? <VoicesView projectId={projectId} />
-          : tab === 'lab' ? <LabView project={p} lineId={arg && /^\d+$/.test(arg) ? Number(arg) : null} />
+        : tab === 'lab' ? <LabView project={p} lineId={arg && /^\d+$/.test(arg) ? Number(arg) : null} />
           : tab === 'review' ? <ReviewView projectId={projectId} />
           : tab === 'install' ? <InstallView projectId={projectId} />
           : tab === 'cast' ? <CastView projectId={projectId} />

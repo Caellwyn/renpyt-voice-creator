@@ -199,6 +199,8 @@ export type Speaker = {
   speakable: number
   unassigned: number
   voices: Record<string, number>
+  /** The voices on this character's roster: the ones offered for them first. */
+  roster: number[]
 }
 
 export type SpeakerLabel = {
@@ -287,6 +289,8 @@ export type Voice = {
   notes: string | null
   ref_text: string | null
   speakable_lines: number
+  /** The characters whose roster this voice is on. */
+  cast: string[]
   rules: VoiceRule[]
   candidates: Candidate[]
   versions: VoiceVersion[]
@@ -360,7 +364,12 @@ export const api = {
   bulk: (id: string, body: { line_ids: number[]; action: BulkAction; voice?: string; thought?: boolean }) =>
     request<{ changed: number; left_alone: Record<string, number> }>(`/projects/${enc(id)}/lines/bulk`, body),
   line: (id: string, lineId: number) => request<LineDetail>(`/projects/${enc(id)}/lines/${lineId}`),
-  speakers: (id: string) => request<{ speakers: Speaker[] }>(`/projects/${enc(id)}/speakers`),
+  speakers: (id: string, label?: string) =>
+    request<{ speakers: Speaker[] }>(`/projects/${enc(id)}/speakers${label ? `?label=${enc(label)}` : ''}`),
+  addToRoster: (id: string, body: { who: string; voice_id?: number; name?: string; copy_brief_from?: number }) =>
+    request<{ id: number; name: string; assigned: boolean }>(`/projects/${enc(id)}/roster`, body),
+  removeFromRoster: (id: string, who: string, voiceId: number) =>
+    request<unknown>(`/projects/${enc(id)}/roster?who=${enc(who)}&voice_id=${voiceId}`, undefined, 'DELETE'),
   voices: (id: string) => request<{ voices: Voice[] }>(`/projects/${enc(id)}/voices`),
   speakerLabels: (id: string, who: string) =>
     request<{ labels: SpeakerLabel[] }>(`/projects/${enc(id)}/speakers/labels?who=${enc(who)}`),

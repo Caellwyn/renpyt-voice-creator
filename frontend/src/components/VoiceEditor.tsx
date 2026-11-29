@@ -1,36 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api'
-import type { Candidate, Voice, VoiceInput, VoiceRule, VoiceVersion } from '../api'
+import type { Candidate, Voice, VoiceInput, VoiceVersion } from '../api'
 import { formatDate } from '../format'
-import { useProjectMutation, useStored } from '../hooks'
+import { useProjectMutation } from '../hooks'
 import { ErrorNote } from './bits'
 import DesignPanel, { Auditions } from './DesignPanel'
-
-function ruleText(r: VoiceRule): string {
-  const who = r.who === '' ? 'narration' : `“${r.who}”`
-  const where = r.scope === 'global' ? 'everywhere'
-    : r.scope === 'file' ? `in ${r.file}`
-      : r.scope === 'label' ? `in label ${r.label}`
-        : r.first_line === r.last_line ? `at ${r.file}, line ${r.first_line}`
-          : `in ${r.file}, lines ${r.first_line}–${r.last_line}`
-  return `${who} ${where}${r.thought ? ' (as thoughts)' : ''}`
-}
-
-function NewVoice({ projectId, onCreated }: { projectId: string; onCreated: (id: number) => void }) {
-  const [name, setName] = useState('')
-  const create = useProjectMutation(projectId, (n: string) => api.createVoice(projectId, { name: n }))
-  return (
-    <form className="new-voice" onSubmit={(e) => {
-      e.preventDefault()
-      create.mutate(name, { onSuccess: (v) => { setName(''); onCreated(v.id) } })
-    }}>
-      <input value={name} onChange={(e) => setName(e.target.value)} placeholder="New voice name" aria-label="New voice name" />
-      <button type="submit" disabled={!name.trim() || create.isPending}>Add</button>
-      {create.isError && <ErrorNote error={create.error} />}
-    </form>
-  )
-}
 
 const FIELDS = ['description', 'ref_text', 'annotator_brief', 'notes'] as const
 type Field = typeof FIELDS[number]
@@ -124,7 +100,9 @@ function Sheet({ sheet }: { sheet: SheetHandle }) {
   )
 }
 
-function CandidateRow({ projectId, voice, cand }: { projectId: string; voice: Voice; cand: Candidate }) {
+function CandidateRow({ projectId, voice, cand, preferLabel }: {
+  projectId: string; voice: Voice; cand: Candidate; preferLabel?: string
+}) {
   const [text, setText] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
   const saveText = useProjectMutation(projectId, (t: string) => api.updateCandidate(projectId, cand.id, t))
@@ -154,7 +132,7 @@ function CandidateRow({ projectId, voice, cand }: { projectId: string; voice: Vo
         <textarea rows={2} value={shownText} onChange={(e) => setText(e.target.value)}
           onBlur={() => { if (text !== null && text !== (cand.ref_text ?? '')) saveText.mutate(text) }} />
       </label>
-      <Auditions projectId={projectId} voice={voice} cand={cand} />
+      <Auditions projectId={projectId} voice={voice} cand={cand} preferLabel={preferLabel} />
       {confirming ? (
         <div className="confirm">
           <p>
@@ -236,20 +214,45 @@ function VersionRow({ projectId, voice, ver }: { projectId: string; voice: Voice
   )
 }
 
-function VoiceDetail({ projectId, voice }: { projectId: string; voice: Voice }) {
+function Rename({ projectId, voice }: { projectId: string; voice: Voice }) {
+  const [name, setName] = useState<string | null>(null)
+  const save = useProjectMutation(projectId, (n: string) => api.updateVoice(projectId, voice.id, { name: n }))
+  if (name === null) return <button className="link" onClick={() => setName(voice.name)}>Rename</button>
+  return (
+    <form className="rename" onSubmit={(e) => {
+      e.preventDefault()
+      if (name.trim()) save.mutate(name, { onSuccess: () => setName(null) })
+    }}>
+      <input value={name} onChange={(e) => setName(e.target.value)} aria-label="New name for the voice" autoFocus />
+      <button type="submit" disabled={!name.trim() || save.isPending}>Save</button>
+      <button type="button" className="link" onClick={() => setName(null)}>Cancel</button>
+      {save.isError && <ErrorNote error={save.error} />}
+    </form>
+  )
+}
+
+/** One voice: its character sheet, the clip it speaks with, and candidates
+ *  for a new one. `usedBy` names the other characters it's on the roster of;
+ *  `preferLabel` is the scene to try candidates on first; `actions` go in the
+ *  header. Key it by the voice's ID: the sheet keeps its own copy while typing. */
+export default function VoiceEditor({ projectId, voice, usedBy, preferLabel, actions }: {
+  projectId: string; voice: Voice; usedBy?: string; preferLabel?: string; actions?: ReactNode
+}) {
   const sheet = useSheet(projectId, voice)
   const remove = useProjectMutation(projectId, () => api.deleteVoice(projectId, voice.id))
   const current = voice.versions.find((v) => v.is_current)
   const earlier = voice.versions.filter((v) => !v.is_current)
   const ready = !!sheet.values.description.trim() && !!sheet.values.ref_text.trim()
   return (
-    <section className="voice-detail">
+    <section className="voice-detail embedded">
       <header className="voice-head">
         <h2>{voice.name}</h2>
+        <Rename projectId={projectId} voice={voice} />
         {current ? <span className="chip chip-voiced">v{current.number}</span> : <span className="chip chip-stale">No reference clip yet</span>}
         <span className="muted small">
-          {voice.speakable_lines.toLocaleString()} lines: {voice.rules.map(ruleText).join('; ') || 'not assigned to anyone yet (see Cast)'}
+          {voice.speakable_lines.toLocaleString()} lines{usedBy ? ` · also used by ${usedBy}` : ''}
         </span>
+        {actions}
       </header>
       <div className="voice-columns">
         <div className="voice">
@@ -264,7 +267,13 @@ function VoiceDetail({ projectId, voice }: { projectId: string; voice: Voice }) 
           <h3>The voice</h3>
           {current
             ? <VersionRow projectId={projectId} voice={voice} ver={current} />
-            : <p className="muted small">A voice needs a reference clip before it can speak. Design some candidates or add your own clip, then pick one.</p>}
+            : (
+              <p className="muted small">
+                The reference clip decides how this character sounds in every line, so it's worth taking time over.
+                Design a few candidates from the sheet, or add a recording of your own, try them on real lines, and
+                choose one.
+              </p>
+            )}
           {earlier.length > 0 && (
             <details className="earlier">
               <summary>Earlier versions ({earlier.length})</summary>
@@ -277,56 +286,11 @@ function VoiceDetail({ projectId, voice }: { projectId: string; voice: Voice }) 
             <DesignPanel projectId={projectId} voice={voice} ready={ready} beforeRun={sheet.flush} />
             <Upload projectId={projectId} voice={voice} />
           </div>
-          {voice.candidates.map((c) => <CandidateRow key={c.id} projectId={projectId} voice={voice} cand={c} />)}
+          {voice.candidates.map((c) => (
+            <CandidateRow key={c.id} projectId={projectId} voice={voice} cand={c} preferLabel={preferLabel} />
+          ))}
         </div>
       </div>
     </section>
-  )
-}
-
-export default function VoicesView({ projectId }: { projectId: string }) {
-  const voices = useQuery({ queryKey: ['p', projectId, 'voices'], queryFn: () => api.voices(projectId) })
-  const [selected, setSelected] = useStored<number | null>(`voices:${projectId}:selected`, null)
-  const [find, setFind] = useState('')
-  if (voices.isError) return <div className="pad"><ErrorNote error={voices.error} /></div>
-  if (!voices.data) return <p className="muted pad">Loading…</p>
-  const all = voices.data.voices    // the server sends them in alphabetical order
-  const needle = find.trim().toLowerCase()
-  const shown = all.filter((v) => !needle || v.name.toLowerCase().includes(needle))
-  const voice = all.find((v) => v.id === selected) ?? all[0]
-  return (
-    <div className="cast">
-      <aside className="cast-list">
-        <div className="cast-tools">
-          <NewVoice projectId={projectId} onCreated={setSelected} />
-          {all.length > 8 && (
-            <input type="search" placeholder="Find a voice" value={find} onChange={(e) => setFind(e.target.value)} />
-          )}
-        </div>
-        <div className="cast-scroll">
-          {shown.map((v) => {
-            const current = v.versions.find((x) => x.is_current)
-            return (
-              <button key={v.id} className={`cast-row voice-row ${v.id === voice?.id ? 'on' : ''}`} onClick={() => setSelected(v.id)}>
-                <span className="cast-name">{v.name}</span>
-                <span className="muted small">{v.speakable_lines.toLocaleString()} lines</span>
-                <span className={`small ${current ? '' : 'muted'}`}>
-                  {current ? `v${current.number}` : v.candidates.length ? `${v.candidates.length} to choose from` : 'no clip yet'}
-                </span>
-              </button>
-            )
-          })}
-          {shown.length === 0 && all.length > 0 && <p className="muted pad">No voices match.</p>}
-        </div>
-      </aside>
-      {voice
-        ? <VoiceDetail key={voice.id} projectId={projectId} voice={voice} />
-        : (
-          <section className="cast-detail">
-            <h2>Voices</h2>
-            <p className="muted">No voices yet. Add one on the left, or pick a character on the Cast tab to create a voice for them.</p>
-          </section>
-        )}
-    </div>
   )
 }
