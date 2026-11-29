@@ -72,8 +72,8 @@ export type DirectionStatus = {
 
 export type SetupState = {
   uv: boolean
-  envs: Record<string, { python: string; found: boolean; managed: boolean; partial: boolean }>
-  models: { name: string; found: boolean }[]
+  envs: Record<string, { python: string; found: boolean; managed: boolean; partial: boolean; optional: boolean }>
+  models: { name: string; found: boolean; optional: boolean }[]
   ollama: { running: boolean; model: string; has_model: boolean; url: string }
   gpu: boolean
   gpu_info: { name: string; vram_gb: number | null; driver: string } | null
@@ -516,7 +516,7 @@ export const api = {
   deleteTextRule: (id: string, ruleId: number) =>
     request<{ lines_changed: number }>(`/projects/${enc(id)}/text-rules/${ruleId}`, undefined, 'DELETE'),
   setupCheck: () => request<SetupState>('/setup/check'),
-  setupRun: () => request<SetupRun>('/setup/run', {}),
+  setupRun: (whisper = false) => request<SetupRun>('/setup/run', { whisper }),
   setupRunStatus: () => request<SetupRun>('/setup/run'),
   ollamaPull: (model?: string) => request<PullState>('/ollama/pull', { model }),
   ollamaPullStatus: () => request<PullState>('/ollama/pull'),

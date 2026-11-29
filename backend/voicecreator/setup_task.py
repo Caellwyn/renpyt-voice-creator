@@ -25,8 +25,8 @@ def log_path() -> Path:
     return db.projects_root() / "setup.log"
 
 
-def start_setup() -> dict:
-    """Start `voicecreator setup`, unless it is running already."""
+def start_setup(whisper: bool = False) -> dict:
+    """Start `voicecreator setup` (with --whisper, Whisper too), unless it is running already."""
     global _setup
     with _lock:
         if _setup is not None and _setup.poll() is None:
@@ -39,7 +39,8 @@ def start_setup() -> dict:
         log = open(path, "w", encoding="utf-8")
         env = {**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8"}
         flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
-        _setup = subprocess.Popen([sys.executable, "-m", "voicecreator", "setup"], stdout=log,
+        command = [sys.executable, "-m", "voicecreator", "setup"] + (["--whisper"] if whisper else [])
+        _setup = subprocess.Popen(command, stdout=log,
                                   stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env, creationflags=flags)
     return setup_status()
 

@@ -18,24 +18,24 @@ function Row({ item }: { item: Item }) {
   )
 }
 
-/** Downloading the speech engines and models with `voicecreator setup`, followed as it goes. */
-function SpeechSetup({ onDone }: { onDone: () => void }) {
+/** Running `voicecreator setup` (with Whisper, if asked), followed as it goes. */
+export function SpeechSetup({ onDone, whisper = false }: { onDone: () => void; whisper?: boolean }) {
   const queryClient = useQueryClient()
   const status = useQuery({
     queryKey: ['setup-run'], queryFn: api.setupRunStatus,
     refetchInterval: (q) => (q.state.data?.running ? 2000 : false),
   })
-  const start = useMutation({ mutationFn: api.setupRun, onSuccess: (s) => queryClient.setQueryData(['setup-run'], s) })
+  const start = useMutation({ mutationFn: () => api.setupRun(whisper), onSuccess: (s) => queryClient.setQueryData(['setup-run'], s) })
   const s = status.data
   const finished = s && s.started && !s.running
   useEffect(() => { if (finished) onDone() }, [finished, onDone])
   return (
     <div className="setup-run">
       {s?.running
-        ? <p className="small">Setting up… This downloads about 21 GB and can take a long while; you can create a project meanwhile.</p>
+        ? <p className="small">{whisper ? 'Setting up Whisper…' : 'Setting up… This downloads about 21 GB and can take a long while; you can create a project meanwhile.'}</p>
         : (
           <button className="primary" onClick={() => start.mutate()} disabled={start.isPending}>
-            {s?.exit_code ? 'Try setting up again' : 'Set up the speech engines and models (about 21 GB)'}
+            {s?.exit_code ? 'Try setting up again' : whisper ? 'Set up Whisper (about 1 GB)' : 'Set up the speech engines and models (about 21 GB)'}
           </button>
         )}
       {finished && s.exit_code !== 0 && (
@@ -81,12 +81,13 @@ function items(d: SetupState, refresh: () => void): Item[] {
     out.push({ ok: sp.free_gb === null || sp.free_gb >= sp.needs_gb, label: `Space for ${sp.what.replace(/^The /, 'the ')}`,
       detail: `needs about ${sp.needs_gb} GB on ${sp.drive}, ${sp.free_gb ?? '?'} GB free` })
   }
-  const speechReady = Object.values(d.envs).every((e) => e.found) && d.models.every((m) => m.found)
+  // Whisper is optional: it's set up from Settings when someone wants it.
+  const speechReady = Object.values(d.envs).every((e) => e.found || e.optional) && d.models.every((m) => m.found || m.optional)
   out.push({
     ok: speechReady, label: 'Speech engines and models',
     detail: speechReady ? 'in place' : [
-      ...Object.entries(d.envs).filter(([, e]) => !e.found).map(([k, e]) => e.managed ? `the ${k} engine` : `the ${k} engine at ${e.python}, which Settings points to`),
-      ...d.models.filter((m) => !m.found).map((m) => m.name),
+      ...Object.entries(d.envs).filter(([, e]) => !e.found && !e.optional).map(([k, e]) => e.managed ? `the ${k} engine` : `the ${k} engine at ${e.python}, which Settings points to`),
+      ...d.models.filter((m) => !m.found && !m.optional).map((m) => m.name),
     ].join(', ') + ' missing',
     action: speechReady ? undefined : !d.uv
       ? <span className="small">Install <a href="https://docs.astral.sh/uv/" target="_blank" rel="noreferrer">uv</a> first; it builds the engines.</span>

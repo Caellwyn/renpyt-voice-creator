@@ -34,6 +34,10 @@ ENVS = {
 }
 
 QWEN_MODELS = sorted({m for e in ENGINES.values() for m in (e["model"], e.get("design_model")) if m})
+# Whisper only checks clips, and only when asked, so it is set up only when
+# asked for (`setup --whisper`, or the button in Settings). Missing, it doesn't
+# stop the app being ready.
+OPTIONAL_ENVS = {"whisper"}
 
 # What the machine needs. An 8 GB card reports 8,188 MiB, and a 16 GB machine a
 # little under 16 GB, hence the odd numbers. Below MIN_VRAM_GB the models spill
@@ -140,16 +144,17 @@ def check() -> dict:
         # (a failed or stopped install) is finished by running setup again.
         done = python.is_file() and (not managed or (settings.env_dir(env) / MARKER).is_file())
         envs[env] = {"python": str(python), "found": done, "managed": managed,
-                     "partial": python.is_file() and not done}
-    models = ([{"name": m, "found": _hf_cached(m)} for m in QWEN_MODELS]
-              + [{"name": whisper_repo, "found": _hf_cached(whisper_repo)}])
+                     "partial": python.is_file() and not done, "optional": env in OPTIONAL_ENVS}
+    models = ([{"name": m, "found": _hf_cached(m), "optional": False} for m in QWEN_MODELS]
+              + [{"name": whisper_repo, "found": _hf_cached(whisper_repo), "optional": True}])
     ollama = ollama_state()
     gpu = gpu_info()
     space = []
     for part, missing, folder, what in (
-            ("envs", any(e["managed"] and not e["found"] for e in envs.values()), settings.env_dir("qwen"),
-             "The speech engines"),
-            ("models", any(not m["found"] for m in models), _hf_dir(QWEN_MODELS[0]).parent, "The speech models"),
+            ("envs", any(e["managed"] and not e["found"] and not e["optional"] for e in envs.values()),
+             settings.env_dir("qwen"), "The speech engines"),
+            ("models", any(not m["found"] and not m["optional"] for m in models), _hf_dir(QWEN_MODELS[0]).parent,
+             "The speech models"),
             ("ollama", ollama["running"] and not ollama["has_model"], ollama_models_dir(), "The director model")):
         if missing:
             space.append({"what": what, "needs_gb": SPACE_GB[part], "free_gb": _free_gb(folder),
@@ -191,17 +196,27 @@ def verdict(state: dict) -> dict:
     return {"level": level, "problems": problems, "note": note}
 
 
+def speech_ready(state: dict) -> bool:
+    """Whether everything voicing needs is in place; Whisper is optional."""
+    return (all(e["found"] for e in state["envs"].values() if not e.get("optional"))
+            and all(m["found"] for m in state["models"] if not m.get("optional")))
+
+
 def report(state: dict) -> list[str]:
-    """The check as lines of text, each starting OK or MISSING."""
-    mark = lambda ok: "OK     " if ok else "MISSING"  # noqa: E731
+    """The check as lines of text, each starting OK, MISSING, or OPTIONAL for
+    a part only set up when asked for."""
+    def mark(found, optional=False):
+        return "OK     " if found else "OPTIONAL" if optional else "MISSING"
     gpu = state.get("gpu_info")
     card = f": {gpu['name']}, {gpu['vram_gb']} GB" if gpu and gpu.get("vram_gb") else ""
     lines = [f"{mark(state['uv'])} uv, which builds the engine environments",
              f"{mark(state['gpu'])} an NVIDIA GPU (nvidia-smi){card}"]
     for env, e in state["envs"].items():
-        lines.append(f"{mark(e['found'])} the {env} environment: {e['python']}")
+        lines.append(f"{mark(e['found'], e.get('optional'))} the {env} environment: {e['python']}"
+                     + ("  (only for checking clips; add it with: voicecreator setup --whisper)"
+                        if e.get("optional") and not e["found"] else ""))
     for m in state["models"]:
-        lines.append(f"{mark(m['found'])} model {m['name']}")
+        lines.append(f"{mark(m['found'], m.get('optional'))} model {m['name']}")
     o = state["ollama"]
     lines.append(f"{mark(o['running'])} Ollama at {o['url']}")
     lines.append(f"{mark(o['has_model'])} Ollama model {o['model']}"
@@ -216,13 +231,16 @@ def env_commands(env: str) -> list[list[str]]:
         ["uv", "pip", "install", "--python", python, *packages] for packages in ENVS[env]]
 
 
-def run(skip_models: bool = False, say=print) -> bool:
-    """Build what is missing. Returns True when everything is in place afterwards."""
+def run(skip_models: bool = False, say=print, whisper: bool = False) -> bool:
+    """Build what is missing, and Whisper only when asked for. Returns True when
+    everything wanted is in place afterwards."""
     state = check()
     if not state["uv"]:
         say("uv isn't installed. Get it from https://docs.astral.sh/uv/ and run this again.")
         return False
     for env, e in state["envs"].items():
+        if e["optional"] and not whisper:
+            continue
         if e["found"]:
             say(f"The {env} environment is already there.")
             continue
@@ -245,7 +263,7 @@ def run(skip_models: bool = False, say=print) -> bool:
     if not skip_models:
         from huggingface_hub import snapshot_download
         for m in state["models"]:
-            if m["found"]:
+            if m["found"] or (m["optional"] and not whisper):
                 continue
             say(f"Downloading {m['name']}…")
             snapshot_download(m["name"])
@@ -253,5 +271,6 @@ def run(skip_models: bool = False, say=print) -> bool:
     final = check()
     for line in report(final):
         say(line)
-    return (all(e["found"] for e in final["envs"].values()) and all(m["found"] for m in final["models"])
-            and final["ollama"]["has_model"])
+    wanted = speech_ready(final) and (not whisper or (final["envs"]["whisper"]["found"]
+                                                      and all(m["found"] for m in final["models"] if m["optional"])))
+    return wanted and final["ollama"]["has_model"]

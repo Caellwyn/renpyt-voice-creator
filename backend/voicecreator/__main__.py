@@ -17,7 +17,7 @@ def setup(args):
         for line in machine.report(machine.check()):
             print(line)
         return
-    sys.exit(0 if machine.run(skip_models=args.skip_models) else 1)
+    sys.exit(0 if machine.run(skip_models=args.skip_models, whisper=args.whisper) else 1)
 
 
 def main():
@@ -30,6 +30,7 @@ def main():
     p = sub.add_parser("setup", help="create the engine environments, download models, check Ollama")
     p.add_argument("--check", action="store_true", help="only report what is in place; change nothing")
     p.add_argument("--skip-models", action="store_true", help="don't download models now")
+    p.add_argument("--whisper", action="store_true", help="also set up Whisper, which checks clips (optional)")
     p.set_defaults(func=setup)
     args = ap.parse_args()
     args.func(args)

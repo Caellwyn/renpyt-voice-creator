@@ -117,7 +117,7 @@ On the Script tab, choose a file or a scene in the tree on the left. Two steps s
 
 Before a job starts you're told how many lines it covers and roughly how long it will take. Jobs run one at a time in the background; follow them on the Jobs tab, where you can pause or cancel them. Clips made before you cancel are kept.
 
-Listening is the real check. If you like, Whisper (a speech-recognition model) can also listen for clips where it hears different words: press **Check … unchecked clips** in the Voice step, or switch the automatic check on in Settings to have it run after each voicing run. It catches clips that are badly broken, such as a garbled or silent clip or a skipped line, but not poor delivery, and it misses some broken clips and flags names or stretched words that are fine. It's most useful for long runs you won't listen to straight away.
+Listening is the real check. If you like, Whisper (a speech-recognition model) can also listen for clips where it hears different words: press **Check … unchecked clips** in the Voice step, or switch the automatic check on in Settings to have it run after each voicing run. It catches clips that are badly broken, such as a garbled or silent clip or a skipped line, but not poor delivery, and it misses some broken clips and flags names or stretched words that are fine. It's most useful for long runs you won't listen to straight away. Whisper isn't installed until you want it: **Set up Whisper** in Settings downloads it, about 1 GB.
 
 ### 6. Listen and fix lines
 

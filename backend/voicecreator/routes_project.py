@@ -18,10 +18,14 @@ def setup_check():
     return {**data, "report": setup.report(data), "guide": guide.load()}
 
 
+class SetupBody(BaseModel):
+    whisper: bool = False           # set up Whisper too, which only checks clips
+
+
 @app_router.post("/setup/run")
-def setup_run():
+def setup_run(body: SetupBody | None = None):
     """Build the speech environments and download the models, as `voicecreator setup` does."""
-    return setup_task.start_setup()
+    return setup_task.start_setup(whisper=bool(body and body.whisper))
 
 
 @app_router.get("/setup/run")

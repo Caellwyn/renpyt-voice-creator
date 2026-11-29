@@ -142,7 +142,12 @@ export function SetupCheck() {
       <ul className="check-list">
         {check.data.report.map((l) => {
           const ok = l.startsWith('OK')
-          return <li key={l} className={ok ? 'good' : 'error'}>{ok ? '✓' : '✗'} {l.replace(/^(OK|MISSING)\s+/, '')}</li>
+          const optional = l.startsWith('OPTIONAL')
+          return (
+            <li key={l} className={ok ? 'good' : optional ? 'muted' : 'error'}>
+              {ok ? '✓' : optional ? '–' : '✗'} {l.replace(/^(OK|MISSING|OPTIONAL)\s+/, '')}
+            </li>
+          )
         })}
       </ul>
       <button onClick={() => check.refetch()} disabled={check.isFetching}>Check again</button>

@@ -81,3 +81,18 @@ def test_the_setup_log_reads_as_it_would_on_screen():
     from voicecreator.setup_task import last_lines
     log = "The qwen environment is already there.\r\nDownloading x\r 10%\r 55%\r100%\r\nOK      done\r\n"
     assert last_lines(log) == ["The qwen environment is already there.", "100%", "OK      done"]
+
+
+def test_whisper_is_optional(machine, monkeypatch):
+    """Missing Whisper doesn't stop the app being ready, or count against disk space."""
+    from pathlib import Path
+    from voicecreator import settings
+    monkeypatch.setattr(setup, "_hf_cached", lambda repo: "whisper" not in repo)
+    python = Path(settings.env_python("qwen"))
+    python.parent.mkdir(parents=True)
+    python.write_text("")
+    (settings.env_dir("qwen") / setup.MARKER).write_text("complete")
+    state = setup.check()
+    assert setup.speech_ready(state) and not state["envs"]["whisper"]["found"]
+    assert state["space"] == []
+    assert any(line.startswith("OPTIONAL") and "whisper" in line for line in setup.report(state))

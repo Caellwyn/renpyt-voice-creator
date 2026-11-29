@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api'
 import { useMachineGuide } from '../guide'
+import { SpeechSetup } from './Readiness'
 import type { Project, SettingsInfo } from '../api'
 import { useProjectMutation } from '../hooks'
 import { ErrorNote } from './bits'
@@ -96,6 +97,7 @@ function MachineSettings({ info }: { info: SettingsInfo }) {
           onChange={(e) => setDraft({ ...draft, qa: { ...draft.qa, auto: e.target.checked } })} />
         Have Whisper check the clips of a voicing run by itself
       </label>
+      <WhisperSetup />
       <p className="muted small">
         Off by default. Whisper listens for the wrong words, so it can catch a clip that is badly broken (garbled,
         silent, a line skipped), but it can't judge delivery, misses some broken clips, and flags names and stretched
@@ -129,6 +131,19 @@ function MachineSettings({ info }: { info: SettingsInfo }) {
       </div>
       {save.isError && <ErrorNote error={save.error} />}
     </form>
+  )
+}
+
+/** Whisper is optional: offered here, where checking clips is switched on. */
+function WhisperSetup() {
+  const check = useQuery({ queryKey: ['setup-check'], queryFn: api.setupCheck })
+  const w = check.data?.envs?.whisper
+  if (!check.data || !w || (w.found && check.data.models.every((m) => m.found || !m.optional))) return null
+  return (
+    <div className="setup-run">
+      <p className="muted small">Whisper isn't set up yet. It's only needed for checking clips.</p>
+      <SpeechSetup whisper onDone={() => { void check.refetch() }} />
+    </div>
   )
 }
 

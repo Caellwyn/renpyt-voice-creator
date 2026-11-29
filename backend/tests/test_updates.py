@@ -105,4 +105,4 @@ def test_setup_builds_each_environment_with_uv(game):
     assert all("--python" in c for c in cmds[1:])
     assert setup.env_commands("whisper")[1][-2:] == ["faster-whisper", "soundfile"]
     lines = setup.report(setup.check())
-    assert all(l.startswith(("OK", "MISSING")) for l in lines)
+    assert all(l.startswith(("OK", "MISSING", "OPTIONAL")) for l in lines)
