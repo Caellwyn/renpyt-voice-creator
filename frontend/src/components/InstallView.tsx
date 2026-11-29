@@ -38,7 +38,7 @@ export default function InstallView({ projectId }: { projectId: string }) {
         {s.warnings.map((w) => <p key={w} className="warn">{w}</p>)}
         {job ? <JobProgress job={job} /> : (
           <div className="actions">
-            <button className="primary" onClick={() => install.mutate(undefined)} disabled={s.ready === 0 || install.isPending}>
+            <button className="primary" data-guide="install" onClick={() => install.mutate(undefined)} disabled={s.ready === 0 || install.isPending}>
               {s.installed > 0 ? 'Update the installed audio' : 'Install'}
             </button>
             {(s.installed > 0 || s.hook_installed) && (

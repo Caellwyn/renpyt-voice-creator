@@ -21,6 +21,7 @@ A local web app for adding AI voice-over to Ren'Py games without editing the gam
   - Cast (`CastView.tsx`) holds the characters, their rosters and the voice editor (`VoiceEditor.tsx`); `VoiceSelect.tsx` is the voice picker that offers a character's own voices first.
   - The Script tab's line panel (`LineDetailPanel.tsx`) widens to take the Lab's variations. Play all asks the server for each next clip (`/lines/next-clip`) rather than paging through rows in the browser.
   - Only one clip plays at a time anywhere (`main.tsx`).
+  - The guide (`src/guide.ts`, `components/Guide.tsx`) takes a project with a first scene chosen through its steps. Each step is done when the project shows it (`GET /projects/{id}/guide`, counted in SQL) or the person says they know it; what's learned is kept per machine (`guide.py`). It outlines its target through `data-guide` attributes, and holds directing back (`useGuide(...).directions`) until its chapter, except for anyone who skipped it or has directed before.
 
 ## Commands
 - **Backend:** `cd backend && uv run voicecreator` serves http://127.0.0.1:8765. Add `--reload` while developing.

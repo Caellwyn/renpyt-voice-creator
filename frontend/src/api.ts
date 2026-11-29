@@ -85,6 +85,19 @@ export type SetupState = {
 }
 
 export type Guide = { off: boolean; learned: string[]; accepted_slow: boolean }
+/** Where a project's first scene stands, for the guide. */
+export type GuideFacts = {
+  scene: string | null
+  file: string | null
+  installed: boolean
+  hand_directions: number
+  model_directions: number
+  needs_voice?: string[]
+  needs_clip?: string[]
+  lines?: number
+  voiced?: number
+  retaken?: boolean
+}
 export type SetupRun = { running: boolean; started: boolean; exit_code: number | null; log: string[] }
 export type PullState = { running: boolean; model: string | null; status: string | null; completed: number; total: number; error: string | null }
 export type SceneSuggestion = {
@@ -508,6 +521,7 @@ export const api = {
   ollamaPull: (model?: string) => request<PullState>('/ollama/pull', { model }),
   ollamaPullStatus: () => request<PullState>('/ollama/pull'),
   guide: () => request<Guide>('/guide'),
+  projectGuide: (id: string) => request<GuideFacts>(`/projects/${enc(id)}/guide`),
   changeGuide: (changes: { off?: boolean; learned?: string[]; forget?: boolean; accepted_slow?: boolean }) =>
     request<Guide>('/guide', changes, 'PATCH'),
   sceneSuggestions: (id: string) =>

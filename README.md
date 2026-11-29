@@ -44,6 +44,8 @@ The tabs across the top are the steps in order: **Cast** to give each character 
 
 Do one scene from start to finish before you do the rest. You'll learn what your voices sound like on real lines, and fixing a voice costs much less before a thousand lines use it.
 
+When you choose a first scene (step 1), a guide walks you through it on each tab: it says what to do next and why, and outlines the control to use. It keeps the director out of the way until you've heard your voices and tried a retake, then shows you directions by hand, the director, and installing. It steps back as you learn each part, and skips what you already know in later projects. **Skip the guide** turns it off; **Show the guide again** in Settings brings it back.
+
 ### 1. Start a project
 
 On the opening page, choose your game's folder (the one that contains `game/`) and give the project a name. The app runs the game's own Ren'Py to list every line of dialogue, which takes about a minute for a large game. It works from the compiled `.rpyc` and `.rpa` files, so it doesn't need your source scripts. Older Ren'Py versions (6.99 and 7) work too: where their own export can't read compiled scripts, the app runs its own export inside the game instead.

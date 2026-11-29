@@ -24,8 +24,10 @@ type Asked =
  *  stands out, and asking to voice lines that have no direction says so and
  *  offers to direct them instead. Every action asks first with how many lines
  *  and how long, because one click can queue hours of work. */
-export default function GenerateBar({ projectId, filters, scope, counts, onBrief }: {
+export default function GenerateBar({ projectId, filters, scope, counts, onBrief, directions = true }: {
   projectId: string; filters: LineFilters; scope: Scope; counts: Counts; onBrief: () => void
+  /** False while the guide hasn't reached directing yet: voicing then doesn't push for directions. */
+  directions?: boolean
 }) {
   const [asked, setAsked] = useState<Asked | null>(null)
   const filter = { ...filters, status: filters.status.length ? filters.status : undefined }
@@ -71,7 +73,7 @@ export default function GenerateBar({ projectId, filters, scope, counts, onBrief
   const error = askDirect.error ?? askVoice.error ?? direct.error ?? voice.error ?? check.error
 
   const st = status.data
-  const usesDirections = st?.uses_directions ?? true
+  const usesDirections = (st?.uses_directions ?? true) && directions
   const undirected = st ? st.speakable - st.directed : 0
   const directDue = !!scope.file && usesDirections && undirected > 0
   const total = speakable(counts)
@@ -115,10 +117,11 @@ export default function GenerateBar({ projectId, filters, scope, counts, onBrief
     const { plan, ask } = asked
     const left = Object.entries(plan.left_out).map(([k, n]) => `${n.toLocaleString()} ${LEFT_OUT[k] ?? k}`)
     const minutes = plan.estimated_minutes < 1 ? 'a minute' : `${Math.round(plan.estimated_minutes).toLocaleString()} minutes`
+    const undirected = usesDirections ? plan.undirected : 0
     const start = (
-      <button className={plan.undirected > 0 ? undefined : 'primary'} disabled={voice.isPending}
+      <button className={undirected > 0 ? undefined : 'primary'} disabled={voice.isPending}
         onClick={() => voice.mutate(ask, { onSuccess: () => setAsked(null) })}>
-        {plan.undirected > 0 ? 'Voice them without directions' : 'Start voicing'}
+        {undirected > 0 ? 'Voice them without directions' : 'Start voicing'}
       </button>
     )
     confirm = (
@@ -137,7 +140,7 @@ export default function GenerateBar({ projectId, filters, scope, counts, onBrief
             ignores directions, though they have a direction now
           </label>
         )}
-        {plan.lines > 0 && plan.undirected > 0 && (
+        {plan.lines > 0 && undirected > 0 && (
           <p className="warn">
             <strong>{plan.undirected.toLocaleString()} of them have no direction yet.</strong>{' '}
             This engine acts on directions; without one a line is read plainly, and directing it later
@@ -145,7 +148,7 @@ export default function GenerateBar({ projectId, filters, scope, counts, onBrief
           </p>
         )}
         <span className="actions">
-          {plan.lines > 0 && plan.undirected > 0 && scope.file && (
+          {plan.lines > 0 && undirected > 0 && scope.file && (
             <button className="primary" disabled={askDirect.isPending} onClick={() => askDirect.mutate(false)}>
               Direct them first…
             </button>
@@ -153,7 +156,7 @@ export default function GenerateBar({ projectId, filters, scope, counts, onBrief
           {plan.lines > 0 && start}
           <button onClick={() => setAsked(null)}>Cancel</button>
         </span>
-        {plan.lines > 0 && plan.undirected > 0 && !scope.file && (
+        {plan.lines > 0 && undirected > 0 && !scope.file && (
           <p className="muted small">Choose a file or a scene on the left to direct it.</p>
         )}
       </div>
@@ -188,7 +191,7 @@ export default function GenerateBar({ projectId, filters, scope, counts, onBrief
               </span>
               <div className="actions">
                 {directing ? <JobProgress job={directing} projectId={projectId} /> : (
-                  <button className={directDue ? 'primary' : undefined} disabled={!scope.file || askDirect.isPending}
+                  <button className={directDue ? 'primary' : undefined} data-guide="direct" disabled={!scope.file || askDirect.isPending}
                     onClick={() => askDirect.mutate(false)}
                     title="The director model reads the whole scene, writes notes on it, then directs each line with the scene in mind">
                     {undirected === 0 && scope.file && st ? `Direct ${what} again…` : `Direct ${what}…`}
@@ -206,7 +209,7 @@ export default function GenerateBar({ projectId, filters, scope, counts, onBrief
             <span className="muted small"> {done.toLocaleString()} of {total.toLocaleString()} lines have audio.</span>
             <div className="actions">
               {voicing && <JobProgress job={voicing} projectId={projectId} />}
-              <button className={directDue ? undefined : 'primary'} onClick={() => askVoice.mutate({ which: 'todo', include: false })} disabled={askVoice.isPending || !speech}
+              <button className={directDue ? undefined : 'primary'} data-guide="voice-missing" onClick={() => askVoice.mutate({ which: 'todo', include: false })} disabled={askVoice.isPending || !speech}
                 title="Unvoiced and out-of-date lines among those shown">
                 Voice what’s missing…
               </button>
@@ -230,7 +233,7 @@ export default function GenerateBar({ projectId, filters, scope, counts, onBrief
           Read the directions in the last column before voicing. Click a line to change its direction; yours are never overwritten.
         </p>
       )}
-      {st && !usesDirections && (
+      {st && !st.uses_directions && (
         <p className="muted small">{st.engine_label} ignores directions, so there is nothing to direct. Choose the directable voice above to direct lines.</p>
       )}
       {!speech && <p className="warn small">The speech models aren't set up yet, so nothing can be voiced. The opening page shows what's missing.</p>}

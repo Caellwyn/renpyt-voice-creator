@@ -108,7 +108,7 @@ export function DirectionEditor({ projectId, d }: { projectId: string; d: LineDe
           </div>
         ))}
         {!d.skip_reason && (
-          <button className="link" onClick={() => setDraft({
+          <button className="link" data-guide="direction" onClick={() => setDraft({
             emotion: current?.emotion ?? '', pace: current?.pace ?? 'normal', direction: current?.direction ?? '',
           })}>
             {current ? 'Edit the direction' : 'Write a direction'}

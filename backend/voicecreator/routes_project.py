@@ -121,6 +121,48 @@ def scene_suggestions(project_id: str):
     return {"beginning": beginning, "easy": easy, "story_known": bool(story)}
 
 
+# --- The guide's view of a project ------------------------------------------------------
+
+PLAYABLE = ("voiced", "flagged", "stale", "approved")
+
+
+@router.get("/guide")
+def project_guide(project_id: str):
+    """What the guide needs to know about a project, all counted in SQL: the
+    first scene, who in it still needs a voice, which of its voices have no
+    reference clip, how much of it is voiced, and whether a line was retaken,
+    directed by hand or by the director, and whether anything is installed."""
+    from .annotate import HUMAN
+    from .models import Annotation, Project, Take, Voice, VoiceVersion
+    with open_session(project_id) as s:
+        project = s.get(Project, 1)
+        directed = dict(s.exec(select(Annotation.source == HUMAN, func.count()).where(
+            Annotation.is_current == True, func.trim(func.coalesce(Annotation.direction, "")) != "")  # noqa: E712
+            .group_by(Annotation.source == HUMAN)).all())
+        out = {"scene": project.first_scene or None, "file": None, "installed": project.installed_at is not None,
+               "hand_directions": directed.get(True, 0), "model_directions": directed.get(False, 0)}
+        if out["scene"]:
+            scene = s.get(Scene, out["scene"])
+            out["file"] = scene.file if scene else None
+            here = [Line.label == out["scene"], Line.active == True, Line.skip_reason.is_(None)]  # noqa: E712
+            names = {c.who: c.display_name for c in s.exec(select(Character)).all()}
+            needing = s.exec(select(Line.who).where(*here, Line.voice_id.is_(None), Line.who != "extend")
+                             .group_by(Line.who)).all()
+            out["needs_voice"] = ["Narration" if w == "" else names.get(w) or w for w in needing]
+            used = s.exec(select(Line.voice_id).where(*here, Line.voice_id.is_not(None)).distinct()).all()
+            with_clip = set(s.exec(select(VoiceVersion.voice_id).where(
+                VoiceVersion.is_current == True, VoiceVersion.voice_id.in_(used))).all())  # noqa: E712
+            out["needs_clip"] = [v.name for v in s.exec(select(Voice).where(Voice.id.in_(used))).all()
+                                 if v.id not in with_clip]
+            out["lines"] = s.exec(select(func.count()).select_from(Line).where(*here)).one()
+            out["voiced"] = s.exec(select(func.count()).select_from(Line).where(
+                *here, Line.status.in_(PLAYABLE))).one()
+            out["retaken"] = s.exec(select(func.count()).select_from(
+                select(Take.line_id).join(Line, Line.id == Take.line_id).where(*here)
+                .group_by(Take.line_id).having(func.count() > 1).subquery())).one() > 0
+    return out
+
+
 # --- After a game update ---------------------------------------------------------
 
 @router.get("/update/orphans")

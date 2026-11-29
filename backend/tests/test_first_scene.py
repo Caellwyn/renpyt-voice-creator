@@ -60,3 +60,17 @@ def test_the_choice_is_remembered(tmp_path, monkeypatch):
     assert c.patch("/api/projects/s", json={"first_scene": "start"}).json()["first_scene"] == "start"
     assert c.patch("/api/projects/s", json={"first_scene": ""}).json()["first_scene"] == ""
     db.forget("s")
+
+
+def test_the_guide_sees_where_a_first_scene_stands(tmp_path, monkeypatch):
+    c = make(tmp_path, monkeypatch, {"start": ("game/script.rpy", ["", "a", "a"])})
+    b = "/api/projects/s"
+    assert c.get(f"{b}/guide").json()["scene"] is None
+    c.patch(b, json={"first_scene": "start"})
+    got = c.get(f"{b}/guide").json()
+    assert (got["needs_voice"], got["needs_clip"], got["lines"], got["voiced"]) == (["Narration", "Ava"], [], 3, 0)
+    voice = c.post(f"{b}/roster", json={"who": "a", "name": "ava"}).json()
+    got = c.get(f"{b}/guide").json()
+    assert (got["needs_voice"], got["needs_clip"]) == (["Narration"], ["ava"])
+    assert (got["hand_directions"], got["model_directions"], got["retaken"], got["installed"]) == (0, 0, False, False)
+    db.forget("s")

@@ -670,3 +670,10 @@ button.danger { color: var(--bad-fg); border-color: var(--bad-fg); }
 .first-scenes ul { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .first-scene { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; }
 .first-scene p { margin: 2px 0 0; }
+
+/* --- The guide --------------------------------------------------------------------- */
+.guide { border-color: var(--accent); margin: 10px 0; padding: 10px 14px; }
+.guide p { margin: 4px 0; }
+.guide .guide-n { color: var(--muted); font-size: 0.82rem; margin-right: 6px; }
+.guide .actions { margin-top: 4px; }
+.guide-note { margin: 0 0 10px; }

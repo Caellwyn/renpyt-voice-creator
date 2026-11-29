@@ -5,6 +5,7 @@ import type { AnnotatePlan, BulkAction, GeneratePlan, Speaker, Voice } from '../
 import { openInCast, useActiveJob, useProjectMutation } from '../hooks'
 import { CancelJob, ErrorNote, JobProgress } from './bits'
 import { NewVoiceInline, VoiceOptions } from './VoiceSelect'
+import { FirstTimeNote } from './Guide'
 import type { MadeVoice } from './VoiceSelect'
 
 /** Voicing this many lines or more at once counts as a voicing run, which
@@ -27,6 +28,8 @@ type Props = {
   voices: Voice[]
   speakers: Record<string, Speaker>
   onClear: () => void
+  /** False while the guide hasn't reached directing yet. */
+  directions?: boolean
 }
 
 function plural(n: number, one: string, many = `${one}s`) {
@@ -35,7 +38,7 @@ function plural(n: number, one: string, many = `${one}s`) {
 
 /** What can be done to many lines at once. Shown in place of the line panel
  *  while more than one line is selected. */
-export default function BulkPanel({ projectId, ids, voices, speakers, onClear }: Props) {
+export default function BulkPanel({ projectId, ids, voices, speakers, onClear, directions = true }: Props) {
   const [voice, setVoice] = useState('')
   const [thought, setThought] = useState<boolean | null>(null)
   const [said, setSaid] = useState<string | null>(null)
@@ -78,7 +81,7 @@ export default function BulkPanel({ projectId, ids, voices, speakers, onClear }:
   // director reads each of their scenes whole.
   const project = useQuery({ queryKey: ['project', projectId], queryFn: () => api.project(projectId) })
   const info = useQuery({ queryKey: ['settings'], queryFn: api.settings })
-  const follows = !!project.data && !!info.data?.engines[project.data.default_engine]?.capabilities.includes('instruct')
+  const follows = directions && !!project.data && !!info.data?.engines[project.data.default_engine]?.capabilities.includes('instruct')
   const [directPlan, setDirectPlan] = useState<AnnotatePlan | null>(null)
   const askDirect = useProjectMutation(projectId, () => api.annotate(projectId, { line_ids: ids, dry_run: true }))
   const direct = useProjectMutation(projectId, () => api.annotate(projectId, { line_ids: ids }))
@@ -89,6 +92,13 @@ export default function BulkPanel({ projectId, ids, voices, speakers, onClear }:
     <aside className="detail bulk">
       <button className="close" onClick={onClear} aria-label="Clear the selection">×</button>
       <p className="speaker">{plural(ids.length, 'line')} selected</p>
+      <FirstTimeNote id="bulk">
+        <p className="small">
+          Everything in this panel acts on all the selected lines at once: who voices them, their directions,
+          voicing them again, approving them, and leaving them silent. It's the quick way to fix a run of lines,
+          such as narration that belongs to a character.
+        </p>
+      </FirstTimeNote>
       <p className="muted small">
         Click a line to pick just that one. Shift-click picks every line between, Ctrl-click adds or removes one,
         and Ctrl+A picks every line the filters show. Esc clears the selection.

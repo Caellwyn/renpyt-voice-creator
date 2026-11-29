@@ -12,6 +12,7 @@ import SettingsView from '../components/SettingsView'
 import { DeleteProject, OrphansPanel } from '../components/ProjectExtras'
 import CastView from '../components/CastView'
 import FirstScene from '../components/FirstScene'
+import GuideCard from '../components/Guide'
 import ScriptBrowser from '../components/ScriptBrowser'
 
 export default function ProjectPage({ projectId, tab, arg }: { projectId: string; tab: Tab; arg: string | null }) {
@@ -102,6 +103,9 @@ export default function ProjectPage({ projectId, tab, arg }: { projectId: string
       {p.extracted_at && !running && <OrphansPanel projectId={projectId} />}
       {p.extracted_at && !running && p.first_scene === null && p.voices === 0 && tab !== 'jobs' && tab !== 'settings' && (
         <div className="pad-x"><FirstScene project={p} /></div>
+      )}
+      {p.extracted_at && !running && (tab === 'cast' || tab === 'script' || tab === 'install') && (
+        <div className="pad-x"><GuideCard projectId={projectId} tab={tab} /></div>
       )}
 
       {tab === 'jobs' ? <JobsView projectId={projectId} />

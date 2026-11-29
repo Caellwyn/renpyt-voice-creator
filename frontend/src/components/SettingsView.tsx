@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api'
+import { useMachineGuide } from '../guide'
 import type { Project, SettingsInfo } from '../api'
 import { useProjectMutation } from '../hooks'
 import { ErrorNote } from './bits'
@@ -129,6 +130,22 @@ function MachineSettings({ info }: { info: SettingsInfo }) {
   )
 }
 
+/** The guide that walks a first scene through: switch it back on, from the start. */
+function GuideSettings() {
+  const { flags, change } = useMachineGuide()
+  if (!flags) return null
+  return (
+    <section className="card settings">
+      <h2>Guide</h2>
+      <p className="muted small">
+        The guide walks through a first scene, from giving characters voices to hearing them in the game, and steps
+        back once you know each part. {flags.off ? 'It is switched off.' : `You've done ${flags.learned.length} of its steps.`}
+      </p>
+      <button onClick={() => change({ off: false, forget: true })}>Show the guide again</button>
+    </section>
+  )
+}
+
 function ProjectSettings({ project, info }: { project: Project; info: SettingsInfo }) {
   const update = useProjectMutation(project.id, (engine: string) => api.updateProject(project.id, { default_engine: engine }))
   return (
@@ -174,6 +191,7 @@ export default function SettingsView({ project }: { project: Project }) {
       <ProjectSettings project={project} info={info.data} />
       <TextRules projectId={project.id} />
       <SetupCheck />
+      <GuideSettings />
       <MachineSettings key={JSON.stringify(info.data.settings)} info={info.data} />
     </div>
   )

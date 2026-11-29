@@ -17,7 +17,7 @@ export default function DesignPanel({ projectId, voice, ready, beforeRun }: {
   if (job) return <JobProgress job={job} projectId={projectId} />
   return (
     <span className="design">
-      <button className="primary" onClick={() => design.mutate(undefined)} disabled={!ready || !speech || design.isPending}
+      <button className="primary" data-guide="design" onClick={() => design.mutate(undefined)} disabled={!ready || !speech || design.isPending}
         title={ready ? undefined : 'Fill in how the voice sounds and its reference sentence on the character sheet first'}>
         Design candidates
       </button>

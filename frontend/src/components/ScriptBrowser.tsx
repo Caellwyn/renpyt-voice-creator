@@ -9,6 +9,7 @@ import GenerateBar from './GenerateBar'
 import LineDetailPanel from './LineDetailPanel'
 import LineTable from './LineTable'
 import type { LineKey } from './LineTable'
+import { useGuide } from '../guide'
 import { DirectorBrief } from './SceneTools'
 
 type Scope = { file?: string; label?: string }
@@ -115,6 +116,8 @@ export default function ScriptBrowser({ projectId, openLine }: { projectId: stri
   const picked = useMemo(() => new Set(pickedList), [pickedList])
   const [treeShown, setTreeShown] = useStored(`${at}:tree`, true)
   const [wideChoice, setWide] = useStored(`${at}:wide`, false)
+  const guide = useGuide(projectId)
+  const { learn } = guide
 
   // A link to one line (the old Lab tab's) opens it, with room to work on it.
   useEffect(() => {
@@ -189,6 +192,7 @@ export default function ScriptBrowser({ projectId, openLine }: { projectId: stri
   }, [projectId, filters, stop, setPicked, setSelected])
 
   const playAll = () => {
+    learn('played')
     void step(selected !== null ? { start: selected } : {}, ++turn.current)
     document.querySelector<HTMLElement>('.tbody')?.focus()      // so the keys act on what's playing
   }
@@ -197,6 +201,7 @@ export default function ScriptBrowser({ projectId, openLine }: { projectId: stri
     const audio = player.current
     if (!audio || !line.audio) return
     if (playing?.id === line.id && !audio.paused) { stop(); return }
+    learn('played')
     const mine = ++turn.current
     audio.src = line.audio
     audio.onended = () => { if (mine === turn.current) setPlaying(null) }
@@ -246,7 +251,7 @@ export default function ScriptBrowser({ projectId, openLine }: { projectId: stri
             <strong>{scope.file ? shortFile(scope.file) : 'All files'}</strong>
             {scope.label && <> › <strong>{scope.label}</strong></>}
           </div>
-          <button className="play-all" onClick={() => (playing?.all ? stop() : playAll())}
+          <button className="play-all" data-guide="play" onClick={() => (playing?.all ? stop() : playAll())}
             title={playing?.all ? 'Stop playing'
               : 'Play the lines shown that have clips, one after another, from the selected line. Space plays or pauses one line.'}>
             {playing?.all ? '■ Stop' : '▶ Play'}
@@ -285,8 +290,8 @@ export default function ScriptBrowser({ projectId, openLine }: { projectId: stri
           : (
             <>
               <GenerateBar key={filterKey} projectId={projectId} filters={filters} scope={scope} counts={counts}
-                onBrief={() => setBriefOpen(true)} />
-              {scope.file && (
+                onBrief={() => setBriefOpen(true)} directions={guide.directions} />
+              {scope.file && guide.directions && (
                 <DirectorBrief key={scope.label ?? ''} projectId={projectId} label={scope.label}
                   open={briefOpen} onOpen={setBriefOpen} />
               )}
@@ -301,7 +306,7 @@ export default function ScriptBrowser({ projectId, openLine }: { projectId: stri
       </section>
       {pickedList.length > 1 && (
         <BulkPanel projectId={projectId} ids={pickedList} voices={voices.data?.voices ?? []}
-          speakers={speakerInfo} onClear={() => setPicked([])} />
+          speakers={speakerInfo} onClear={() => setPicked([])} directions={guide.directions} />
       )}
       {pickedList.length <= 1 && selected !== null && (
         <LineDetailPanel key={selected} projectId={projectId} lineId={selected} voices={voices.data?.voices ?? []}
