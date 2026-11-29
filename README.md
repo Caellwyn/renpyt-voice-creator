@@ -38,7 +38,7 @@ Then open http://127.0.0.1:8765 in your browser. Next time, `uv run voicecreator
 
 ## The workflow
 
-The tabs across the top are, roughly, the steps in order: **Cast**, **Voices**, then **Script** to direct and voice scenes, **Review** to listen, and **Install**. **Lab**, **Jobs** and **Settings** support all of them.
+The tabs across the top are the steps in order: **Cast** to give each character a voice, **Script** to direct, voice and listen to scenes, and **Install** to put the audio in the game. **Jobs** and **Settings** support all of them.
 
 Do one scene from start to finish before you do the rest. You'll learn what your voices sound like on real lines, and fixing a voice costs much less before a thousand lines use it.
 
@@ -50,31 +50,36 @@ Each line is identified the same way Ren'Py's translation system identifies it: 
 
 Projects are kept in `%USERPROFILE%\RenpyVoiceProjects`, one folder each. When you change the game's script, press **Extract again** at the top of the project. **Delete this project**, under Settings, removes a project's folder with its clips; the game is never touched.
 
-### 2. Cast: decide who speaks which lines
+### 2. Cast: give each character a voice
 
-The Cast tab lists every speaker the script uses, by its character variable (`e` in `e "Hello."`), with the character's display name beside it. **Narration** is every line with no speaker.
+The Cast tab lists every speaker the script uses, by its character variable (`e` in `e "Hello."`), with the character's display name beside it. **Narration** is every line with no speaker. Choose a scene at the top of the list to see only the characters in it.
 
-Pick a speaker and set **Voice for these lines everywhere**. If the voice doesn't exist yet, the button **Create a voice called "…"** makes one and assigns it in one step.
+Pick a character. Their page has three parts:
+- **Who speaks their lines.** **Everywhere** is the voice for all of their lines. With a scene chosen, **In …** gives them another voice in that scene.
+- **Voices:** the voices this character speaks with. **New voice for …** makes one. A character's first voice speaks all of their lines.
+- The selected voice's **character sheet and reference clip** (step 3).
 
-Most games need a few exceptions, and there are three ways to make them:
-- **By label:** a label is a scene. Give a speaker a different voice in one scene, for example when "???" is a different person in different scenes, or when one chapter is narrated by someone else. Click a label's name to read that scene on the Script tab.
-- **A range of lines:** set a file and first and last line numbers.
+Most games need a few exceptions:
+- **A scene:** give a character a different voice in one scene, for example when "???" is a different person in different scenes, or when one chapter is narrated by someone else. **Scene by scene** lists every scene they speak in; click a scene's name to read it on the Script tab.
+- **A range of lines:** under **Ranges of lines**, set a file and first and last line numbers.
 - **One line, or a stretch of lines:** do this on the Script tab, where you can see the dialogue (step 6).
 
 The narrower choice always wins: a single line over a range, a range over a scene, and a scene over "everywhere".
 
-![The Cast tab: speakers with their line counts and voices, and narration's voice set for every scene](docs/screenshots/cast.png)
+A character can have several voices: a younger self in a flashback, or a hoarse voice for one scene. Make another with **New voice for …**; it can start from the first one's "Who the character is". **Use a voice from someone else…** lets two characters share one voice, such as narration spoken by the main character. Wherever you choose a voice, a character's own voices are offered first. Voices that no character has yet are listed at the bottom of the list, with **Give it to…**.
 
 Narration can be spoken by a narrator or by a character as their inner thoughts. Tick **These are that character's inner thoughts** when narration belongs to the main character's head; the director then delivers it as thought, not as a narrator's voice.
 
-### 3. Voices: character sheets and reference clips
+<!-- Screenshot to retake: a character's page on the Cast tab, with their voices and the voice editor. -->
 
-Every voice is copied from a short **reference clip**. The clip decides who the character sounds like, so choosing it well matters more than anything else.
+### 3. Give each voice a reference clip
+
+Every voice is copied from a short **reference clip**. The clip decides how the character sounds in every line, so choosing it well matters more than anything else.
 
 Each voice has a **character sheet**, which saves as you type:
 - **How the voice sounds:** age, pitch, accent, manner. For example: "A young woman in her twenties, bright and quick, slightly husky, a little teasing." This is used only to design reference clips.
 - **Reference sentence:** what each designed clip says. The copy picks up the clip's mood, so write something this character would actually say, in the tone you want most of the time. A shy character's sentence should sound shy.
-- **Who the character is:** what the director is told about the character: personality, how they talk, their relationship to the others. This is the character description the director sees for every scene they're in.
+- **Who the character is:** what the director is told about the character: personality, how they talk, their relationship to the others. This is the character description the director sees for every scene they're in. The director treats each voice as its own character, so a second voice for someone needs this too.
 - **Notes:** for you only.
 
 Then make candidates:
@@ -83,9 +88,9 @@ Then make candidates:
 3. Under each candidate, **Try on 3 lines from** a scene to hear it say real dialogue. A clip can sound fine on its own and wrong in the story.
 4. Press **Use as the voice…** on the one you like. It becomes version 1 of the voice.
 
-![The Voices tab: a character sheet on the left, and the voice in use with its designed candidates on the right](docs/screenshots/voices.png)
+<!-- Screenshot to retake: a voice's character sheet beside its clip and designed candidates. -->
 
-You can change your mind later. Choosing another candidate makes a new version and marks the clips made with the old one as out of date, so you know what to redo. **Earlier versions** lets you go back.
+You can change your mind later. Choosing another candidate makes a new version and marks the clips made with the old one as out of date, so you know what to redo. **Earlier versions** lets you go back. **Rename** changes a voice's name; its clips stay where they are.
 
 ### 4. Tell the director about your story
 
@@ -96,7 +101,7 @@ The director only ever sees one scene at a time, plus what you write for it. On 
 - **Where this scene sits in the story:** what has just happened, and what the characters know and feel going in.
 - **Notes on the scene:** normally the director reads the whole scene first and writes these itself. Anything you write here replaces its read-through.
 
-Together with each character's **Who the character is**, this is the best way to get directions that fit. A director that doesn't know two characters are old friends will direct them as strangers.
+Together with each voice's **Who the character is**, this is the best way to get directions that fit. A director that doesn't know two characters are old friends will direct them as strangers.
 
 ### 5. Direct and voice a scene
 
@@ -106,18 +111,23 @@ On the Script tab, choose a file or a scene in the tree on the left. Two steps s
 
 Before a job starts you're told how many lines it covers and roughly how long it will take. Jobs run one at a time in the background; follow them on the Jobs tab, where you can pause or cancel them. Clips made before you cancel are kept.
 
-When a voicing run finishes, Whisper (a speech-recognition model) listens to the new clips and flags any where it hears different words. It waits until you've stopped voicing for a while (90 seconds by default), so it doesn't interrupt you. Lines you voice one at a time aren't sent to Whisper, since you'll be listening to them yourself. You can switch the automatic check off in Settings and run it from the Review tab instead.
+When a voicing run finishes, Whisper (a speech-recognition model) listens to the new clips and flags any where it hears different words. It waits until you've stopped voicing for a while (90 seconds by default), so it doesn't interrupt you. Lines you voice one at a time aren't sent to Whisper, since you'll be listening to them yourself. To check those, or if you switch the automatic check off in Settings, press **Check … unchecked clips** in the Voice step.
 
 ### 6. Listen and fix lines
 
-Click a line on the Script tab to open its panel on the right. There you can:
-- Play its clips. The one in use is at the top and the newest after it. **Use this one** switches to another take, **Approve** locks it, and **Delete** removes takes you don't want.
-- **Make another take.** Each take comes out a little different, so a second or third try is often all a line needs.
-- Change **Voiced by** for just this line.
-- Change its **direction**.
+**Play**, above the list, plays the lines shown one after another, from the selected line, moving along as it goes; press it again to stop. With the list selected, keys act on the line in the panel: Space plays or pauses it, A approves it (or unlocks it), X rejects its clip, R makes another take, and Esc closes the panel. The « beside the tree hides it for more room.
+
+Click a line to open its panel on the right. There you can:
 - **Change** what's spoken, for a word the engine says wrong or a `[variable]` it can't know. The game's text stays the same.
+- Change its **direction**.
+- Change **Voiced by** for just this line, or make a **New voice for …** right there.
+- Play its takes. The one in use is at the top and the newest after it. **Use this one** switches to another take; if the line's direction has changed since that take was made, its direction comes back with it. **Approve** locks a take, and **Delete** removes takes you don't want.
+- **Make another take.** Each take comes out a little different, so a second or third try is often all a line needs.
 - **Don't voice this line**, for a sound effect or a line you'd rather leave silent.
-- **Open in the Lab** to experiment (below).
+
+#### More room for a line that won't come out right
+
+**More room for this line** widens the panel: the tree and the scene's tools fold away, and the takes sit side by side with the words and direction each was given. **Try variations** makes takes with other wording, another direction and pace, another voice version or another engine. **Use this one, with its words and direction** keeps the take you like along with what made it, and **Try again from this** puts a take's settings back in the form. **Less room** gives the script its room back.
 
 #### Changing many lines at once
 
@@ -125,6 +135,7 @@ Shift-click a second line to select every line between the two. Ctrl-click adds 
 
 With more than one line selected, the panel on the right acts on all of them:
 - **Voiced by** gives the whole stretch to another voice. This is the quick fix when you find a run of narration that belongs to someone else. Choose **Whoever the cast says** to undo line-by-line choices.
+- **Direct these…** has the director write new directions for just these lines. It still reads each of their scenes whole first, and directions you wrote yourself are kept.
 - **Voice them again**, **Approve**, **Unlock**, and **Reject the clips in use**.
 - **Don't voice these lines**, **Voice them after all**, and **Delete the takes not in use**.
 
@@ -132,19 +143,9 @@ Voicing ten or more selected lines counts as a voicing run, so Whisper checks th
 
 The filters above the list (status, speaker, voice, and a text search) make selections easier. For example, choose a scene, the narration speaker and **Out of date** to see just the narration that needs redoing.
 
-#### The Lab
+### 7. Install
 
-The Lab is for a line that won't come out right. Try different wording, directions, engines and voice versions on that one line, make several takes of each, and compare them side by side. **Use for the line** keeps the take you like, along with the wording and direction that made it.
-
-### 7. Review
-
-The Review tab plays a scene back from start to finish, like reading it in the game. Keys: Space plays and pauses, ↑ ↓ move between lines, A approves, X rejects, and R makes a new take. **Flagged by a check** and **Out of date** narrow the list to the lines that need a look.
-
-![The Review tab: a scene's lines with their directions and statuses, ready to play through](docs/screenshots/review.png)
-
-### 8. Install
-
-On the Install tab, **Install** copies each line's chosen clip into the game's `game/voice/` folder and adds one file, `rvc_voice_hook.rpy`, that plays them. Launch the game and the lines are voiced. Lines without a clip stay silent, so you can install a scene at a time. **Remove from the game** deletes only what the app installed.
+On the Install tab, **Install** copies each line's chosen clip into the game's `game/voice/` folder and adds one file, `rvc_voice_hook.rpy`, that plays them. Launch the game and the lines are voiced. Lines without a clip stay silent, so you can install a scene at a time. Installing only adds files, and **Remove from the game** deletes every one of them again, so you can install a scene, play it in the game, and come back to change it.
 
 The hook also switches voice on in a game that shipped without it (`config.has_voice = False`), and it replaces any `config.auto_voice` setting of the game's own; the Install tab warns you if there is one.
 

@@ -15,7 +15,10 @@ A local web app for adding AI voice-over to Ren'Py games without editing the gam
   - `generation.py` (design, audition, synth, lab), `annotate.py` (scene direction), `qa.py` (length and Whisper checks), `updates.py` (audio orphaned by a game update), `setup.py` (the setup command).
   - `settings.py`: machine settings in `settings.json` beside the projects.
   - `routes_*.py` and `app.py`: the API. `routes_bulk.py` changes many lines picked on the Script tab; a voice chosen for them rebuilds that speaker's line-range rules in the file, because a narrower rule always beats a wider one.
-- `frontend/`: Vite, React 19 and TypeScript, with TanStack Query and TanStack Virtual. Screens are in `src/components/*View.tsx`; `src/tabs.ts` lists them; `src/api.ts` has every call and type; `src/hooks.ts` has the server-sent-events hook and `useStored`, which keeps a screen's state while another tab is open.
+- `frontend/`: Vite, React 19 and TypeScript, with TanStack Query and TanStack Virtual. Screens are in `src/components/*View.tsx` (the Script tab is `ScriptBrowser.tsx`); `src/tabs.ts` lists them, and `App.tsx` sends links to screens that were merged away (Voices, Review, Lab) to where they went; `src/api.ts` has every call and type; `src/hooks.ts` has the server-sent-events hook and `useStored`, which keeps a screen's state while another tab is open.
+  - Cast (`CastView.tsx`) holds the characters, their rosters and the voice editor (`VoiceEditor.tsx`); `VoiceSelect.tsx` is the voice picker that offers a character's own voices first.
+  - The Script tab's line panel (`LineDetailPanel.tsx`) widens to take the Lab's variations. Play all asks the server for each next clip (`/lines/next-clip`) rather than paging through rows in the browser.
+  - Only one clip plays at a time anywhere (`main.tsx`).
 
 ## Commands
 - **Backend:** `cd backend && uv run voicecreator` serves http://127.0.0.1:8765. Add `--reload` while developing.
